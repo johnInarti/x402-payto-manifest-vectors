@@ -1,0 +1,9 @@
+{
+  "name": "x402-payto-manifest-vectors",
+  "private": true,
+  "type": "module",
+  "description": "Test vectors and two reference verifiers for a signed x402 payout manifest with a sequence floor",
+  "license": "Apache-2.0",
+  "scripts": { "test": "bash verificador/correr.sh" },
+  "dependencies": { "@noble/post-quantum": "0.6.1", "@noble/curves": "2.2.0" }
+}
