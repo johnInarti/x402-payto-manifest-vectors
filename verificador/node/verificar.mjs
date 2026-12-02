@@ -146,11 +146,20 @@ function addrEq(network, a, b) {
 // SABOTAGE (self-test only; never set in real use). The runner turns these on to prove the vectors catch them:
 //   collapse-rollback    flattens rollback into binding: a cold, DNS-only floor is reported as verified / checked
 //   missing-key-as-min0  treats a missing key record as "min=0": skips the signature and keeps walking to step 10
+//   unverified-record-accuses  counts a key record it could not verify against the payTo (refused)
 const SABOTAGE = process.env.X402_SABOTAGE ?? '';
 
 // Each return names both fields itself: `binding` (#4524 vocabulary) and `rollback` (+ rollback_reason).
 // `seq` is the verified sequence, returned only when steps 1-8 passed, so the caller can update highest_seen.
-export function verify({ request, manifest_text, dns, client }) {
+// When the manifest outcome is not-checked, the manifest adds nothing: binding is the #4524 outcome for the plain
+// payout proof (input.payout_proof_4524), or unchecked when the client has none. Never refused (open question 1).
+export function verify(input) {
+  const res = verifyManifest(input);
+  if (res.outcome === 'not-checked' && input.payout_proof_4524 != null) res.binding = input.payout_proof_4524;
+  return res;
+}
+
+function verifyManifest({ request, manifest_text, dns, client }) {
   const stop = (outcome, reason, binding, rollback_reason) =>
     ({ outcome, reason, freshness: null, binding, rollback: 'not-checked', rollback_reason });
   if (manifest_text === null || manifest_text === undefined) return stop('absent', null, 'absent', 'no-manifest');
@@ -172,6 +181,7 @@ export function verify({ request, manifest_text, dns, client }) {
   let rec;
   if (recs.length !== 1) {
     // Step 6: no valid key record means nothing can be verified. It is NOT a record with min=0.
+    if (SABOTAGE === 'unverified-record-accuses') return { outcome: 'refused-rollback', reason: 'no-key-record', freshness: null, binding: 'mismatch', rollback: 'refused', rollback_reason: 'no-key-record' };
     if (SABOTAGE !== 'missing-key-as-min0') return stop('not-checked', 'no-key-record', 'unchecked', 'no-key-record');
     rec = null;
   } else rec = recs[0];

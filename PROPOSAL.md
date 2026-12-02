@@ -93,7 +93,7 @@ The single `outcome` below is kept as a summary. A consumer that needs one bit r
 | `refused-signature` | Bad signature, key hash mismatch, or algorithm mismatch | Decide as if absent; MAY report to the seller | `malformed` (signature status `invalid`) | `not-checked` (`signature-not-verified`) |
 | `refused-origin` | Manifest for another origin, or key outside it | Decide as if absent | `malformed` | `not-checked` (`origin-not-verified`) |
 | `refused-malformed` | Not strict JSON, duplicate keys, or schema violation | Decide as if absent | `malformed` | `not-checked` (`malformed`) |
-| `not-checked` | Unsupported `v` or `alg`, or no valid key record (step 6) | Normal policy | `unchecked` | `not-checked` (`unsupported-version`, `unsupported-alg` or `no-key-record`) |
+| `not-checked` | Unsupported `v` or `alg`, or no valid key record (step 6) | Normal policy; follow #4524 | #4524's own result for the plain proof, `unchecked` if none; never counts against the `payTo` | `not-checked` (`unsupported-version`, `unsupported-alg` or `no-key-record`) |
 | `absent` | No manifest | Fall back to #4524 | `absent` | `not-checked` (`no-manifest`) |
 
 `not-checked-cold-floor` is reachable only after the signature verified. A stripped key record gives `not-checked` / `no-key-record` on both fields, for a cold client and for a warm one (vectors `rollback-v5-cold-no-floor` and `rollback-v5-warm-no-floor`, proposed by vina via @zambodotdev). An attacker who deletes the record gets the same plain `not-checked` as any unsupported input, never a quieter "checked but cold" result.
@@ -101,6 +101,14 @@ The single `outcome` below is kept as a summary. A consumer that needs one bit r
 `excluded` is allowed for a cold client. A rolled-back manifest can stop a payment, but it can't send one somewhere else.
 
 Below DNS `min` is still refused. That refusal only stops an attacker who controls the web server and not DNS. It is the narrower of the two refusals, and the `rollback-v5-cold-web-only` vector keeps it separate.
+
+## Unverifiable key records
+
+A `use=payto` key record that the client could not verify MUST NOT count against the `payTo`. This covers a record that is missing, a record that isn't a single valid `x402key1` record, and a manifest whose `v` or `alg` the client doesn't support. An attacker who strips the record can't both hide the evidence and accuse with it.
+
+In those cases the outcome is `not-checked` with `rollback: not-checked`, never `refused`. The manifest adds nothing either way. `binding` is whatever #4524 says for the plain payout proof (`verified`, `mismatch`, `malformed`, `absent` or `unchecked`), and `unchecked` when the client has no #4524 result. The vector `stripped-record-with-valid-4524-proof` pins this: the key record is deleted, a valid #4524 proof lists the same `payTo`, and the expected result is `binding: verified, rollback: not-checked (no-key-record)`.
+
+A record that does verify, whose manifest then refuses (`refused-rollback` or `excluded`), is positive evidence and stays a refusal. Publishing a key still gives the seller that.
 
 ## Getting a cold client an independent floor
 
@@ -126,11 +134,11 @@ The algorithm is a field, not an assumption. Ed25519 is fine for short-lived key
 
 ## Test vectors and verifiers
 
-There are 38 deterministic vectors (v1.1.0). Keys come from fixed seeds, and ML-DSA-65 signs in its deterministic mode. Each vector gives the manifest body, the DNS records, the client state and the expected `{outcome, reason, freshness}` plus the two fields `binding` and `rollback` (with `rollback_reason`). The warm and cold rollback pair is `rollback-v5-warm` and `rollback-v5-cold-min-lowered`; the stripped key record is `rollback-v5-cold-no-floor` and `rollback-v5-warm-no-floor`; `rollback-cold-then-warm` is a multi-step vector that carries client state from a cold `not-checked-cold-floor` fetch of v7 to a `refused-rollback` of the restored v5. Two independent verifiers reproduce all 38: one in Node on @noble, one in Python on `cryptography` and pure-Python FIPS 204. Each verifier also has a sabotage mode that flattens `rollback` into `binding`, and one that treats a missing key record as `min=0`; the runner shows the vectors fail both. https://github.com/johnInarti/x402-payto-manifest-vectors
+There are 39 deterministic vectors (v1.2.0). Keys come from fixed seeds, and ML-DSA-65 signs in its deterministic mode. Each vector gives the manifest body, the DNS records, the client state and the expected `{outcome, reason, freshness}` plus the two fields `binding` and `rollback` (with `rollback_reason`). The warm and cold rollback pair is `rollback-v5-warm` and `rollback-v5-cold-min-lowered`; the stripped key record is `rollback-v5-cold-no-floor` and `rollback-v5-warm-no-floor`, and next to a valid #4524 proof `stripped-record-with-valid-4524-proof`; `rollback-cold-then-warm` is a multi-step vector that carries client state from a cold `not-checked-cold-floor` fetch of v7 to a `refused-rollback` of the restored v5. Two independent verifiers reproduce all 39: one in Node on @noble, one in Python on `cryptography` and pure-Python FIPS 204. Each verifier also has three sabotage modes: one flattens `rollback` into `binding`, one treats a missing key record as `min=0`, and one lets an unverifiable record count against the `payTo`. The runner shows the vectors catch all three. https://github.com/johnInarti/x402-payto-manifest-vectors
 
 ## Open questions
 
-1. Should a `use=payto` key record work like #4524's DNS precedence, so that once it is published, a missing or refused manifest counts against the `payTo` instead of falling back? (@zambodotdev's lean: a record the client could not verify should not count against the `payTo`, since the same strip cannot both hide the record and accuse with it.)
+1. ~~Should a `use=payto` key record work like #4524's DNS precedence, so that once it is published, a missing or refused manifest counts against the `payTo` instead of falling back?~~ **Resolved** (see [Unverifiable key records](#unverifiable-key-records)): a record the client could not verify does not count against the `payTo`. Credit to @zambodotdev and vina (via @zambodotdev, Colony thread); @benmcalillycreative agreed from the #4524 side.
 2. Should `kid` be allowed under a parent domain, up to the registrable domain, or stay limited to the exact host?
 3. Should `min` stay in the key record, or is a witness log the only floor worth specifying?
 

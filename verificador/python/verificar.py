@@ -227,11 +227,21 @@ def verify_sig(alg, pub, msg, sig):
 # SABOTAGE (self-test only; never set in real use). The runner turns these on to prove the vectors catch them:
 #   collapse-rollback    flattens rollback into binding: a cold, DNS-only floor is reported as verified / checked
 #   missing-key-as-min0  treats a missing key record as "min=0": skips the signature and keeps walking to step 10
+#   unverified-record-accuses  counts a key record it could not verify against the payTo (refused)
 SABOTAGE = os.environ.get("X402_SABOTAGE", "")
 FIELDS = ("outcome", "reason", "freshness", "binding", "rollback", "rollback_reason")
 
 
 def verify(inp):
+    """When the manifest outcome is not-checked, the manifest adds nothing: binding is the #4524 outcome for the
+    plain payout proof (input payout_proof_4524), or unchecked without one. Never refused (open question 1)."""
+    res = verify_manifest(inp)
+    if res["outcome"] == "not-checked" and inp.get("payout_proof_4524") is not None:
+        res["binding"] = inp["payout_proof_4524"]
+    return res
+
+
+def verify_manifest(inp):
     """Returns the six asserted fields, plus "seq" only when steps 1-8 passed (so the caller can update
     highest_seen). Each return names `binding` (#4524 vocabulary) and `rollback` itself."""
     def stop(outcome, reason, binding, rollback_reason):
@@ -262,6 +272,9 @@ def verify(inp):
     recs = [x for x in (parse_key_record(s) for s in dns.get(kid, [])) if x]
     if len(recs) != 1:
         # Step 6: no valid key record means nothing can be verified. It is NOT a record with min=0.
+        if SABOTAGE == "unverified-record-accuses":
+            return {"outcome": "refused-rollback", "reason": "no-key-record", "freshness": None,
+                    "binding": "mismatch", "rollback": "refused", "rollback_reason": "no-key-record"}
         if SABOTAGE != "missing-key-as-min0":
             return stop("not-checked", "no-key-record", "unchecked", "no-key-record")
         rec = None

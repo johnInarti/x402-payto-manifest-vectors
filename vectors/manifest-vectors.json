@@ -2,7 +2,7 @@
   "name": "x402 signed payout manifest: test vectors",
   "version": 1,
   "schema_version": 2,
-  "release": "1.1.0",
+  "release": "1.2.0",
   "generated_by": "research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)",
   "signing_input": "UTF-8(\"x402-payto-manifest:v1\\n\") || JCS(manifest without \"sig\")",
   "notes": [
@@ -14,6 +14,7 @@
     "schema_version 2: every expected result asserts two fields that must not be flattened. binding = the #4524 outcome for the payTo binding, in #4524 vocabulary (verified | mismatch | malformed | absent | unchecked). rollback = checked | not-checked-cold-floor | refused | not-checked, with rollback_reason. outcome, reason and freshness are kept from schema_version 1.",
     "not-checked-cold-floor is reachable only after the signature verified. A missing or invalid key record is rollback not-checked (no-key-record), never min=0.",
     "A vector whose input has `steps` runs each step in order from input.client, carrying client state: highest_seen = max(highest_seen, sequence) after a step whose rollback is checked or not-checked-cold-floor. expected.steps[i] holds each step result plus client_after; the top-level expected fields repeat the last step.",
+    "input.payout_proof_4524 (optional) is the #4524 outcome the client obtained for the plain payout proof. When the manifest outcome is not-checked (no valid key record, unsupported alg or version), the manifest adds nothing and binding is that #4524 outcome; without the field it is unchecked. Never refused: an unverifiable record does not count against the payTo (open question 1, resolved in x402-foundation/x402#4564).",
     "rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564."
   ],
   "keys": [
@@ -1256,6 +1257,38 @@
             }
           }
         ]
+      }
+    },
+    {
+      "id": "stripped-record-with-valid-4524-proof",
+      "description": "The manifest key record at kid has been deleted, and a valid #4524 DNS proof lists the same payTo. An unverifiable key record does not count against the payTo: rollback not-checked (no-key-record), never refused, and binding follows #4524 (verified). A record that verifies and whose manifest refuses would still be a refusal.",
+      "credit": "zambodotdev and vina (via zambodotdev, Colony thread); ruled in x402-foundation/x402#4564",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "_x402-payto.api.example.com": [
+            "v=x402payto1; a=0x523528dbadea045ab0b2f9b6f21a70150fc40d34; d=2026-11-17"
+          ]
+        },
+        "client": {
+          "highest_seen": null,
+          "pinned_floor": null
+        },
+        "payout_proof_4524": "verified"
+      },
+      "expected": {
+        "outcome": "not-checked",
+        "reason": "no-key-record",
+        "freshness": null,
+        "binding": "verified",
+        "rollback": "not-checked",
+        "rollback_reason": "no-key-record"
       }
     }
   ]

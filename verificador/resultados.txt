@@ -43,7 +43,8 @@ PASS  rollback-cold-then-warm        verified [warm] binding=verified rollback=c
   ok    step 1: not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor -> highest_seen=7
   ok    step 2: refused-rollback (below-highest-seen) binding=mismatch rollback=refused/below-highest-seen -> highest_seen=7
   ok    step 3: verified [warm] binding=verified rollback=checked -> highest_seen=7
-node: 38/38 vectors reproduce the expected outcome
+PASS  stripped-record-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record
+node: 39/39 vectors reproduce the expected outcome
 
 == python verifier
 PASS  valid-v7-warm                  verified [warm] binding=verified rollback=checked
@@ -87,7 +88,8 @@ PASS  rollback-cold-then-warm        verified [warm] binding=verified rollback=c
   ok    step 1: not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor -> highest_seen=7
   ok    step 2: refused-rollback (below-highest-seen) binding=mismatch rollback=refused/below-highest-seen -> highest_seen=7
   ok    step 3: verified [warm] binding=verified rollback=checked -> highest_seen=7
-python: 38/38 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+PASS  stripped-record-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record
+python: 39/39 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 
 == SABOTAGE collapse-rollback (node): must FAIL
 FAIL  valid-v7-cold-dns-floor        verified [dns-only] binding=verified rollback=checked   expected {"outcome":"not-checked-cold-floor","r
@@ -95,15 +97,24 @@ FAIL  rollback-v5-cold-min-lowered   verified [dns-only] binding=verified rollba
 FAIL  complete-absent-excluded-cold  excluded [dns-only] binding=mismatch rollback=checked   expected {"outcome":"excluded","reason":null,"f
 FAIL  rollback-cold-then-warm        verified [warm] binding=verified rollback=checked
   FAIL  step 1: verified [dns-only] binding=verified rollback=checked -> highest_seen=7   expected {"outcome":"not-checked-cold-floor","reas
-node [SABOTAGE=collapse-rollback]: 34/38 vectors reproduce the expected outcome
+node [SABOTAGE=collapse-rollback]: 35/39 vectors reproduce the expected outcome
 sabotage collapse-rollback caught by the vectors (node fails: 4 cases, including: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
 
 == SABOTAGE missing-key-as-min0 (node): must FAIL
 FAIL  no-key-record                  verified [warm] binding=verified rollback=checked   expected {"outcome":"not-checked","reason":"no-key-
 FAIL  rollback-v5-cold-no-floor      not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
 FAIL  rollback-v5-warm-no-floor      refused-rollback (below-highest-seen) binding=mismatch rollback=refused/below-highest-seen   expected {
-node [SABOTAGE=missing-key-as-min0]: 35/38 vectors reproduce the expected outcome
-sabotage missing-key-as-min0 caught by the vectors (node fails: 3 cases, including: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record)
+FAIL  stripped-record-with-valid-4524-proof not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independen
+node [SABOTAGE=missing-key-as-min0]: 35/39 vectors reproduce the expected outcome
+sabotage missing-key-as-min0 caught by the vectors (node fails: 4 cases, including: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof)
+
+== SABOTAGE unverified-record-accuses (node): must FAIL
+FAIL  no-key-record                  refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+FAIL  rollback-v5-cold-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+FAIL  rollback-v5-warm-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+FAIL  stripped-record-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"ou
+node [SABOTAGE=unverified-record-accuses]: 35/39 vectors reproduce the expected outcome
+sabotage unverified-record-accuses caught by the vectors (node fails: 4 cases, including: stripped-record-with-valid-4524-proof)
 
 == SABOTAGE collapse-rollback (python): must FAIL
 FAIL  valid-v7-cold-dns-floor        verified [dns-only] binding=verified rollback=checked   expected {"outcome": "not-checked-cold-floor", 
@@ -111,14 +122,23 @@ FAIL  rollback-v5-cold-min-lowered   verified [dns-only] binding=verified rollba
 FAIL  complete-absent-excluded-cold  excluded [dns-only] binding=mismatch rollback=checked   expected {"outcome": "excluded", "reason": null
 FAIL  rollback-cold-then-warm        verified [warm] binding=verified rollback=checked
   FAIL  step 1: verified [dns-only] binding=verified rollback=checked -> highest_seen=7   expected {"outcome": "not-checked-cold-floor", "re
-python [SABOTAGE=collapse-rollback]: 34/38 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=collapse-rollback]: 35/39 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage collapse-rollback caught by the vectors (python fails: 4 cases, including: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
 
 == SABOTAGE missing-key-as-min0 (python): must FAIL
 FAIL  no-key-record                  verified [warm] binding=verified rollback=checked   expected {"outcome": "not-checked", "reason": "no-k
 FAIL  rollback-v5-cold-no-floor      not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
 FAIL  rollback-v5-warm-no-floor      refused-rollback (below-highest-seen) binding=mismatch rollback=refused/below-highest-seen   expected {
-python [SABOTAGE=missing-key-as-min0]: 35/38 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-sabotage missing-key-as-min0 caught by the vectors (python fails: 3 cases, including: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record)
+FAIL  stripped-record-with-valid-4524-proof not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independen
+python [SABOTAGE=missing-key-as-min0]: 35/39 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage missing-key-as-min0 caught by the vectors (python fails: 4 cases, including: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof)
 
-all checks passed: both verifiers reproduce every vector, and both sabotages are caught
+== SABOTAGE unverified-record-accuses (python): must FAIL
+FAIL  no-key-record                  refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+FAIL  rollback-v5-cold-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+FAIL  rollback-v5-warm-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+FAIL  stripped-record-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"ou
+python [SABOTAGE=unverified-record-accuses]: 35/39 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage unverified-record-accuses caught by the vectors (python fails: 4 cases, including: stripped-record-with-valid-4524-proof)
+
+all checks passed: both verifiers reproduce every vector, and all three sabotages are caught

@@ -6,7 +6,7 @@ The proposal text is in [`PROPOSAL.md`](PROPOSAL.md).
 
 ## What the vectors cover
 
-There are 38 cases (v1.1.0, `schema_version: 2`). Each one gives the manifest body, the DNS records, the client state and the expected result.
+There are 39 cases (v1.2.0, `schema_version: 2`). Each one gives the manifest body, the DNS records, the client state and the expected result.
 
 ### Two fields, not one
 
@@ -24,6 +24,10 @@ Every expected result asserts two fields that must not be flattened into one:
 So a cold client that accepts a listed manifest reports `binding: verified, rollback: not-checked-cold-floor`. A downstream implementation that maps that to plain "verified" fails the vectors. The fields from schema version 1, `outcome`, `reason` and `freshness`, are still there and unchanged. The full table is in [`PROPOSAL.md`](PROPOSAL.md#outcomes).
 
 Note on spelling: `binding` uses #4524's word for the not-checked state, `unchecked`. `rollback` uses this profile's `not-checked`. A stripped key record therefore reads `binding: unchecked, rollback: not-checked`.
+
+### The #4524 result as an input (`payout_proof_4524`)
+
+A vector may carry `input.payout_proof_4524`: the #4524 outcome the client got for the plain payout proof. These verifiers don't check #4524 records themselves; the #4524 record is in `dns` for context only. When the manifest outcome is `not-checked` (no valid key record, or unsupported `alg` or `v`), the manifest adds nothing, so `binding` is that #4524 outcome, or `unchecked` when the field is absent. It is never `refused`: a key record the client couldn't verify doesn't count against the `payTo`. This resolves open question 1 in [#4564](https://github.com/x402-foundation/x402/issues/4564), with credit to zambodotdev and vina.
 
 ### Multi-step vectors (`steps`)
 
@@ -47,6 +51,7 @@ Start from `input.client` and run each step in order. After a step whose `rollba
 - **The stripped key record.** Proposed by vina (via zambodotdev, Colony thread), ruled in [#4564](https://github.com/x402-foundation/x402/issues/4564):
   - `rollback-v5-cold-no-floor`: a cold client gets the listed, restored v5 manifest, and the key record at `kid` is gone. Expected: `not-checked` / `no-key-record` on both fields. A missing record is not `min=0`, and `not-checked-cold-floor` is only reachable after the signature verified.
   - `rollback-v5-warm-no-floor`: the same strip against a client that has seen v7. Also `not-checked` / `no-key-record`. The unauthenticated `sequence` isn't used to refuse it, and the `payTo` is never reported as verified.
+- **A stripped record next to a valid #4524 proof** (`stripped-record-with-valid-4524-proof`): the key record is deleted, and a valid #4524 proof lists the same `payTo`. Expected: `binding: verified` (from #4524), `rollback: not-checked` (`no-key-record`), never refused.
 - **The cold-to-warm transition** (`rollback-cold-then-warm`, three steps): a cold client accepts v7 as `not-checked-cold-floor` and records `highest_seen = 7`. A restored v5, with the DNS `min` lowered to 5, is then `refused-rollback` (`below-highest-seen`). Fetching v7 again gives `verified [warm]`.
 - **Signature, origin and key binding**, for both Ed25519 and ML-DSA-65 (deterministic mode).
 - **`complete=true` exclusion** versus `complete=false` not-listed.
@@ -69,24 +74,25 @@ Expected output (full run in [`verificador/resultados.txt`](verificador/resultad
 
 ```
 deterministic: identical
-node: 38/38 vectors reproduce the expected outcome
-python: 38/38 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+node: 39/39 vectors reproduce the expected outcome
+python: 39/39 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 ...
 sabotage collapse-rollback caught by the vectors (node fails: 4 cases, ...)
-sabotage missing-key-as-min0 caught by the vectors (node fails: 3 cases, ...)
-sabotage collapse-rollback caught by the vectors (python fails: 4 cases, ...)
-sabotage missing-key-as-min0 caught by the vectors (python fails: 3 cases, ...)
-all checks passed: both verifiers reproduce every vector, and both sabotages are caught
+sabotage missing-key-as-min0 caught by the vectors (node fails: 4 cases, ...)
+sabotage unverified-record-accuses caught by the vectors (node fails: 4 cases, ...)
+(same three lines for python)
+all checks passed: both verifiers reproduce every vector, and all three sabotages are caught
 ```
 
 ### Negative self-test
 
-The runner also proves the vectors catch two shortcuts. Each verifier has a sabotage mode, set with `X402_SABOTAGE` and never meant for real use:
+The runner also proves the vectors catch three shortcuts. Each verifier has a sabotage mode, set with `X402_SABOTAGE` and never meant for real use:
 
 | Mode | The shortcut | Cases it must fail |
 |---|---|---|
 | `collapse-rollback` | Flattens `rollback` into `binding`: a cold, DNS-only floor is reported as `verified` with rollback `checked` | `valid-v7-cold-dns-floor`, `rollback-v5-cold-min-lowered`, `complete-absent-excluded-cold`, `rollback-cold-then-warm` (step 1) |
-| `missing-key-as-min0` | Treats a missing key record as `min=0` and keeps going to step 10 | `rollback-v5-cold-no-floor` (gives `not-checked-cold-floor`), `rollback-v5-warm-no-floor` (gives `refused-rollback`), `no-key-record` (gives `verified`) |
+| `missing-key-as-min0` | Treats a missing key record as `min=0` and keeps going to step 10 | `rollback-v5-cold-no-floor` (gives `not-checked-cold-floor`), `rollback-v5-warm-no-floor` (gives `refused-rollback`), `no-key-record` (gives `verified`), `stripped-record-with-valid-4524-proof` |
+| `unverified-record-accuses` | Counts a key record it couldn't verify against the `payTo` (`refused`) | `stripped-record-with-valid-4524-proof` (also fails `no-key-record` and the two `*-no-floor` cases) |
 
 The runner fails if a sabotaged verifier passes, or if it doesn't fail every listed case.
 

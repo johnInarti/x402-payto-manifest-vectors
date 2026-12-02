@@ -246,11 +246,24 @@ addSteps('rollback-cold-then-warm', 'Cold client fetches v7 (DNS min 7): not-che
     { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: dnsA(7), sequence: 7, expected: ['verified', null, 'warm'] },
   ]);
 
+// --- open question 1, resolved in x402-foundation/x402#4564 (zambodotdev and vina): a use=payto key record the client
+// could not verify does not count against the payTo. The manifest adds nothing either way, rollback stays not-checked,
+// and binding is whatever #4524 says for the plain payout proof. input.payout_proof_4524 is that #4524 outcome, which
+// the client computed separately (these verifiers do not check #4524 records); the record itself is in dns for context.
+const proof4524 = (addr) => `v=x402payto1; a=${addr}; d=2026-11-17`;
+vectors.push({
+  id: 'stripped-record-with-valid-4524-proof',
+  description: 'The manifest key record at kid has been deleted, and a valid #4524 DNS proof lists the same payTo. An unverifiable key record does not count against the payTo: rollback not-checked (no-key-record), never refused, and binding follows #4524 (verified). A record that verifies and whose manifest refuses would still be a refusal.',
+  credit: 'zambodotdev and vina (via zambodotdev, Colony thread); ruled in x402-foundation/x402#4564',
+  input: { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: { [`_x402-payto.${HOST}`]: [proof4524(ADDR_CURRENT)] }, client: cold, payout_proof_4524: 'verified' },
+  expected: { ...exp(['not-checked', 'no-key-record']), binding: 'verified' },
+});
+
 const out = {
   name: 'x402 signed payout manifest: test vectors',
   version: 1,
   schema_version: 2,
-  release: '1.1.0',
+  release: '1.2.0',
   generated_by: 'research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)',
   signing_input: 'UTF-8("x402-payto-manifest:v1\\n") || JCS(manifest without "sig")',
   notes: [
@@ -262,6 +275,7 @@ const out = {
     'schema_version 2: every expected result asserts two fields that must not be flattened. binding = the #4524 outcome for the payTo binding, in #4524 vocabulary (verified | mismatch | malformed | absent | unchecked). rollback = checked | not-checked-cold-floor | refused | not-checked, with rollback_reason. outcome, reason and freshness are kept from schema_version 1.',
     'not-checked-cold-floor is reachable only after the signature verified. A missing or invalid key record is rollback not-checked (no-key-record), never min=0.',
     'A vector whose input has `steps` runs each step in order from input.client, carrying client state: highest_seen = max(highest_seen, sequence) after a step whose rollback is checked or not-checked-cold-floor. expected.steps[i] holds each step result plus client_after; the top-level expected fields repeat the last step.',
+    'input.payout_proof_4524 (optional) is the #4524 outcome the client obtained for the plain payout proof. When the manifest outcome is not-checked (no valid key record, unsupported alg or version), the manifest adds nothing and binding is that #4524 outcome; without the field it is unchecked. Never refused: an unverifiable record does not count against the payTo (open question 1, resolved in x402-foundation/x402#4564).',
     'rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564.',
   ],
   keys: [A, B, C, D].map((k) => ({ name: k.name, alg: k.alg, seed_label: label(k.name), seed_hex: k.seed_hex, public_key_b64url: b64u(k.pub), public_key_sha256: hex(sha(k.pub)) })),
