@@ -143,68 +143,123 @@ function addrEq(network, a, b) {
   return a === b;
 }
 
+// SABOTAGE (self-test only; never set in real use). The runner turns these on to prove the vectors catch them:
+//   collapse-rollback    flattens rollback into binding: a cold, DNS-only floor is reported as verified / checked
+//   missing-key-as-min0  treats a missing key record as "min=0": skips the signature and keeps walking to step 10
+const SABOTAGE = process.env.X402_SABOTAGE ?? '';
+
+// Each return names both fields itself: `binding` (#4524 vocabulary) and `rollback` (+ rollback_reason).
+// `seq` is the verified sequence, returned only when steps 1-8 passed, so the caller can update highest_seen.
 export function verify({ request, manifest_text, dns, client }) {
-  const r = (outcome, reason = null, freshness = null) => ({ outcome, reason, freshness });
-  if (manifest_text === null || manifest_text === undefined) return r('absent');
+  const stop = (outcome, reason, binding, rollback_reason) =>
+    ({ outcome, reason, freshness: null, binding, rollback: 'not-checked', rollback_reason });
+  if (manifest_text === null || manifest_text === undefined) return stop('absent', null, 'absent', 'no-manifest');
   let m;
   try { m = parseStrict(manifest_text); checkSchema(m); } catch (e) {
-    if (e instanceof Malformed) return r('refused-malformed', e.reason);
+    if (e instanceof Malformed) return stop('refused-malformed', e.reason, 'malformed', 'malformed');
     throw e;
   }
-  if (intVal(m.v) !== 1) return r('not-checked', 'unsupported-version');
+  if (intVal(m.v) !== 1) return stop('not-checked', 'unsupported-version', 'unchecked', 'unsupported-version');
 
   const { origin, host } = originOf(request.resource);
-  if (m.origin !== origin) return r('refused-origin', 'origin-mismatch');
+  if (m.origin !== origin) return stop('refused-origin', 'origin-mismatch', 'malformed', 'origin-not-verified');
   const kid = m.kid.toLowerCase();
   const suffix = `._x402key.${host}`;
-  if (!kid.endsWith(suffix) || !/^[a-z0-9-]{1,63}$/.test(kid.slice(0, -suffix.length))) return r('refused-origin', 'kid-outside-origin');
+  if (!kid.endsWith(suffix) || !/^[a-z0-9-]{1,63}$/.test(kid.slice(0, -suffix.length))) return stop('refused-origin', 'kid-outside-origin', 'malformed', 'origin-not-verified');
 
-  if (!SUPPORTED_ALGS.has(m.alg)) return r('not-checked', 'unsupported-alg');
+  if (!SUPPORTED_ALGS.has(m.alg)) return stop('not-checked', 'unsupported-alg', 'unchecked', 'unsupported-alg');
   const recs = (dns[kid] ?? []).map(parseKeyRecord).filter(Boolean);
-  if (recs.length !== 1) return r('not-checked', 'no-key-record');
-  const rec = recs[0];
-  if (rec.alg !== m.alg) return r('refused-signature', 'alg-mismatch');
+  let rec;
+  if (recs.length !== 1) {
+    // Step 6: no valid key record means nothing can be verified. It is NOT a record with min=0.
+    if (SABOTAGE !== 'missing-key-as-min0') return stop('not-checked', 'no-key-record', 'unchecked', 'no-key-record');
+    rec = null;
+  } else rec = recs[0];
 
-  let pub;
-  if (rec.k !== undefined) pub = b64uDecode(rec.k);
-  else {
-    if (!rec.h.startsWith('sha256:') || m.pub === undefined) return r('refused-signature', 'key-hash-mismatch');
-    pub = b64uDecode(m.pub);
-    if (!pub || sha256hex(pub) !== rec.h.slice(7).toLowerCase()) return r('refused-signature', 'key-hash-mismatch');
+  if (rec) {
+    if (rec.alg !== m.alg) return stop('refused-signature', 'alg-mismatch', 'malformed', 'signature-not-verified');
+    let pub;
+    if (rec.k !== undefined) pub = b64uDecode(rec.k);
+    else {
+      if (!rec.h.startsWith('sha256:') || m.pub === undefined) return stop('refused-signature', 'key-hash-mismatch', 'malformed', 'signature-not-verified');
+      pub = b64uDecode(m.pub);
+      if (!pub || sha256hex(pub) !== rec.h.slice(7).toLowerCase()) return stop('refused-signature', 'key-hash-mismatch', 'malformed', 'signature-not-verified');
+    }
+    const sig = b64uDecode(m.sig);
+    const body = Object.assign(Object.create(null), m); delete body.sig;
+    const msg = new TextEncoder().encode(DOMAIN_SEP + jcs(body));
+    let good = false;
+    try {
+      good = !!pub && !!sig && (m.alg === 'Ed25519' ? ed25519.verify(sig, msg, pub) : ml_dsa65.verify(sig, msg, pub));
+    } catch { good = false; }
+    if (!good) return stop('refused-signature', 'bad-signature', 'malformed', 'signature-not-verified');
   }
-  const sig = b64uDecode(m.sig);
-  const body = Object.assign(Object.create(null), m); delete body.sig;
-  const msg = new TextEncoder().encode(DOMAIN_SEP + jcs(body));
-  let good = false;
-  try {
-    good = !!pub && !!sig && (m.alg === 'Ed25519' ? ed25519.verify(sig, msg, pub) : ml_dsa65.verify(sig, msg, pub));
-  } catch { good = false; }
-  if (!good) return r('refused-signature', 'bad-signature');
+  const dnsMin = rec ? rec.min : 0; // only the sabotage reaches here without a record
 
-  // Rollback: independent floors first, then the DNS floor.
+  // Step 8, rollback: independent floors first, then the DNS floor.
   const seq = intVal(m.sequence);
-  if (client.highest_seen != null && seq < client.highest_seen) return r('refused-rollback', 'below-highest-seen');
-  if (client.pinned_floor != null && seq < client.pinned_floor) return r('refused-rollback', 'below-pinned-floor');
-  if (rec.min != null && seq < rec.min) return r('refused-rollback', 'below-dns-min');
+  const refuse = (why) => ({ outcome: 'refused-rollback', reason: why, freshness: null, binding: 'mismatch', rollback: 'refused', rollback_reason: why });
+  if (client.highest_seen != null && seq < client.highest_seen) return refuse('below-highest-seen');
+  if (client.pinned_floor != null && seq < client.pinned_floor) return refuse('below-pinned-floor');
+  if (dnsMin != null && seq < dnsMin) return refuse('below-dns-min');
   const freshness = client.highest_seen != null ? 'warm' : client.pinned_floor != null ? 'pinned' : 'dns-only';
+  let cold = freshness === 'dns-only';
+  if (SABOTAGE === 'collapse-rollback') cold = false;
+  const rollback = cold ? 'not-checked-cold-floor' : 'checked';
+  const rollback_reason = cold ? 'no-independent-floor' : null;
 
+  // Step 10, membership.
   const listed = m.entries.some((e) => e.network === request.network && addrEq(e.network, e.address, request.payTo)
     && (e.asset === undefined || (request.asset ?? '').toLowerCase() === e.asset.toLowerCase()));
-  if (listed) return r(freshness === 'dns-only' ? 'not-checked-cold-floor' : 'verified', null, freshness);
-  return r(m.complete ? 'excluded' : 'not-listed', null, freshness);
+  const base = { freshness, rollback, rollback_reason, seq };
+  if (listed) return { outcome: cold ? 'not-checked-cold-floor' : 'verified', reason: null, binding: 'verified', ...base };
+  return m.complete ? { outcome: 'excluded', reason: null, binding: 'mismatch', ...base }
+    : { outcome: 'not-listed', reason: null, binding: 'absent', ...base };
 }
+
+// Runs one vector. A `steps` vector carries client state: highest_seen = max(highest_seen, seq) after every
+// step that passed steps 1-8 (rollback checked or not-checked-cold-floor).
+const FIELDS = ['outcome', 'reason', 'freshness', 'binding', 'rollback', 'rollback_reason'];
+const pick = (o) => Object.fromEntries(FIELDS.map((f) => [f, o[f] ?? null]));
+function same(got, exp) {
+  for (const f of FIELDS) if (f in exp && (got[f] ?? null) !== exp[f]) return false;
+  return true;
+}
+export function runVector(v) {
+  if (!v.input.steps) {
+    const got = pick(verify(v.input));
+    return { ok: same(got, v.expected), got, detail: [] };
+  }
+  let client = { highest_seen: null, pinned_floor: null, ...v.input.client };
+  let ok = true; const detail = []; let got;
+  v.input.steps.forEach((st, i) => {
+    const res = verify({ ...st, client });
+    if (res.seq !== undefined) client = { ...client, highest_seen: client.highest_seen == null ? res.seq : Math.max(client.highest_seen, res.seq) };
+    got = pick(res);
+    const exp = v.expected.steps[i];
+    const stepOk = same(got, exp) && client.highest_seen === exp.client_after.highest_seen && client.pinned_floor === exp.client_after.pinned_floor;
+    ok &&= stepOk;
+    detail.push({ i, ok: stepOk, got: { ...got, client_after: { ...client } }, exp });
+  });
+  return { ok: ok && same(got, v.expected), got, detail };
+}
+
+const show = (g) => `${g.outcome}${g.reason ? ` (${g.reason})` : ''}${g.freshness ? ` [${g.freshness}]` : ''} binding=${g.binding} rollback=${g.rollback}${g.rollback_reason ? `/${g.rollback_reason}` : ''}`;
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const path = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '../../vectors/manifest-vectors.json');
   const { vectors } = JSON.parse(readFileSync(path, 'utf8'));
   let pass = 0;
   for (const v of vectors) {
-    const got = verify(v.input);
-    const ok = got.outcome === v.expected.outcome && got.reason === v.expected.reason && got.freshness === v.expected.freshness;
+    const { ok, got, detail } = runVector(v);
     if (ok) pass++;
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${v.id.padEnd(30)} ${got.outcome}${got.reason ? ` (${got.reason})` : ''}${got.freshness ? ` [${got.freshness}]` : ''}`
-      + (ok ? '' : `   expected ${JSON.stringify(v.expected)}`));
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${v.id.padEnd(30)} ${show(got)}`
+      + (ok || detail.length ? '' : `   expected ${JSON.stringify(v.expected)}`));
+    for (const d of detail) {
+      console.log(`  ${d.ok ? 'ok  ' : 'FAIL'}  step ${d.i + 1}: ${show(d.got)} -> highest_seen=${d.got.client_after.highest_seen}`
+        + (d.ok ? '' : `   expected ${JSON.stringify(d.exp)}`));
+    }
   }
-  console.log(`node: ${pass}/${vectors.length} vectors reproduce the expected outcome`);
+  console.log(`node${SABOTAGE ? ` [SABOTAGE=${SABOTAGE}]` : ''}: ${pass}/${vectors.length} vectors reproduce the expected outcome`);
   process.exit(pass === vectors.length ? 0 : 1);
 }

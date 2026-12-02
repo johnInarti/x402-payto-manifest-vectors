@@ -93,8 +93,35 @@ const warm = (n) => ({ highest_seen: n, pinned_floor: null });
 const pinned = (n) => ({ highest_seen: null, pinned_floor: n });
 const cold = { highest_seen: null, pinned_floor: null };
 
+// Two-field assertion (schema_version 2). `binding` is the #4524 outcome for the payTo binding, in #4524's own
+// vocabulary (verified | mismatch | malformed | absent | unchecked). `rollback` is this profile's rollback check:
+//   checked                 steps 1-8 passed against highest_seen or a pinned floor
+//   not-checked-cold-floor  the signature verified, but the only floor is the DNS min a TXT writer controls
+//   refused                 step 8 refused (rollback_reason says which floor)
+//   not-checked             the profile stopped before step 8, so nothing about the sequence is known
+// This table is the generator's statement of the expected values; each verifier computes them on its own.
+const BINDING = {
+  'verified': 'verified', 'not-checked-cold-floor': 'verified', 'refused-rollback': 'mismatch', 'excluded': 'mismatch',
+  'not-listed': 'absent', 'refused-signature': 'malformed', 'refused-origin': 'malformed', 'refused-malformed': 'malformed',
+  'not-checked': 'unchecked', 'absent': 'absent',
+};
+const STOPPED_BEFORE_FLOOR = {
+  'absent': 'no-manifest', 'refused-malformed': 'malformed', 'refused-origin': 'origin-not-verified',
+  'refused-signature': 'signature-not-verified',
+};
+function twoFields(outcome, reason, freshness) {
+  let rollback, rollback_reason;
+  if (outcome === 'refused-rollback') { rollback = 'refused'; rollback_reason = reason; }
+  else if (outcome === 'not-checked') { rollback = 'not-checked'; rollback_reason = reason; }
+  else if (outcome in STOPPED_BEFORE_FLOOR) { rollback = 'not-checked'; rollback_reason = STOPPED_BEFORE_FLOOR[outcome]; }
+  else if (freshness === 'dns-only') { rollback = 'not-checked-cold-floor'; rollback_reason = 'no-independent-floor'; }
+  else { rollback = 'checked'; rollback_reason = null; }
+  return { outcome, reason, freshness, binding: BINDING[outcome], rollback, rollback_reason };
+}
+const exp = (e) => twoFields(e[0], e[1] ?? null, e[2] ?? null);
+
 const vectors = [];
-const add = (id, description, input, expected) => vectors.push({ id, description, input, expected: { outcome: expected[0], reason: expected[1] ?? null, freshness: expected[2] ?? null } });
+const add = (id, description, input, expected, extra = {}) => vectors.push({ id, description, ...extra, input, expected: exp(expected) });
 
 // --- valid manifests
 add('valid-v7-warm', 'Valid v7, payTo listed, client has already seen v7.',
@@ -187,9 +214,43 @@ add('unknown-alg', 'alg the client does not implement: not checked (never refuse
 add('unknown-version', 'v=2: a format this client does not know.',
   { request: req(ADDR_CURRENT), manifest_text: text({ ...m7, v: 2 }), dns: dnsA(7), client: warm(7) }, ['not-checked', 'unsupported-version']);
 
+// --- the stripped key record (vina, via zambodotdev, Colony thread; ruled in x402-foundation/x402#4564)
+const VINA = 'vina (via zambodotdev, Colony thread)';
+add('rollback-v5-cold-no-floor', 'Restored v5 (lists the retired address) to a COLD client, and the key record at kid has been deleted. Step 6 stops: no key, so no signature was verified and no floor exists. A missing record is not min=0; reporting not-checked-cold-floor here would claim a verified signature that never happened.',
+  { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: {}, client: cold }, ['not-checked', 'no-key-record'], { credit: VINA });
+add('rollback-v5-warm-no-floor', 'The same strip against a WARM client that has seen v7. Still not-checked / no-key-record: the signature cannot be checked, so the manifest\'s own sequence cannot be trusted to refuse it either, and the payTo is never reported as verified.',
+  { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: {}, client: warm(7) }, ['not-checked', 'no-key-record'], { credit: VINA });
+
+// --- multi-step: the cold -> warm transition (client state carried between fetches)
+// A `steps` vector starts from input.client and runs each step in order. After each step the client sets
+// highest_seen = max(highest_seen, sequence) if and only if steps 1-8 passed (rollback is `checked` or
+// `not-checked-cold-floor`). Each step's expected result carries `client_after`, the state after that step.
+function addSteps(id, description, client, steps, extra = {}) {
+  let state = { ...client };
+  const expSteps = steps.map((st) => {
+    const e = exp(st.expected);
+    if (e.rollback === 'checked' || e.rollback === 'not-checked-cold-floor') {
+      state = { ...state, highest_seen: state.highest_seen == null ? st.sequence : Math.max(state.highest_seen, st.sequence) };
+    }
+    return { ...e, client_after: { ...state } };
+  });
+  const inputSteps = steps.map(({ request, manifest_text, dns }) => ({ request, manifest_text, dns }));
+  const last = expSteps[expSteps.length - 1];
+  const { client_after, ...final } = last;
+  vectors.push({ id, description, ...extra, input: { client, steps: inputSteps }, expected: { ...final, steps: expSteps } });
+}
+addSteps('rollback-cold-then-warm', 'Cold client fetches v7 (DNS min 7): not-checked-cold-floor, and it records highest_seen=7. The attacker then restores v5 and lowers DNS min to 5: refused-rollback below-highest-seen. A third fetch of v7 is verified [warm]. Cold is a one-time state, and the refusal comes from the state the first, unverified-floor fetch left behind.',
+  cold, [
+    { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: dnsA(7), sequence: 7, expected: ['not-checked-cold-floor', null, 'dns-only'] },
+    { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), sequence: 5, expected: ['refused-rollback', 'below-highest-seen'] },
+    { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: dnsA(7), sequence: 7, expected: ['verified', null, 'warm'] },
+  ]);
+
 const out = {
   name: 'x402 signed payout manifest: test vectors',
   version: 1,
+  schema_version: 2,
+  release: '1.1.0',
   generated_by: 'research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)',
   signing_input: 'UTF-8("x402-payto-manifest:v1\\n") || JCS(manifest without "sig")',
   notes: [
@@ -198,6 +259,10 @@ const out = {
     'manifest_text is the exact body served at /.well-known/x402-payto-manifest.json (null = 404).',
     'dns maps a TXT owner name to its records, each already joined from its character strings. A name not in the map has no TXT records.',
     'client.highest_seen is the highest sequence this client has verified for the origin; client.pinned_floor is a floor obtained independently of the origin (config, witness, out of band).',
+    'schema_version 2: every expected result asserts two fields that must not be flattened. binding = the #4524 outcome for the payTo binding, in #4524 vocabulary (verified | mismatch | malformed | absent | unchecked). rollback = checked | not-checked-cold-floor | refused | not-checked, with rollback_reason. outcome, reason and freshness are kept from schema_version 1.',
+    'not-checked-cold-floor is reachable only after the signature verified. A missing or invalid key record is rollback not-checked (no-key-record), never min=0.',
+    'A vector whose input has `steps` runs each step in order from input.client, carrying client state: highest_seen = max(highest_seen, sequence) after a step whose rollback is checked or not-checked-cold-floor. expected.steps[i] holds each step result plus client_after; the top-level expected fields repeat the last step.',
+    'rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564.',
   ],
   keys: [A, B, C, D].map((k) => ({ name: k.name, alg: k.alg, seed_label: label(k.name), seed_hex: k.seed_hex, public_key_b64url: b64u(k.pub), public_key_sha256: hex(sha(k.pub)) })),
   vectors,

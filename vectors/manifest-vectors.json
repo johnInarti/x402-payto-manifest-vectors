@@ -1,6 +1,8 @@
 {
   "name": "x402 signed payout manifest: test vectors",
   "version": 1,
+  "schema_version": 2,
+  "release": "1.1.0",
   "generated_by": "research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)",
   "signing_input": "UTF-8(\"x402-payto-manifest:v1\\n\") || JCS(manifest without \"sig\")",
   "notes": [
@@ -8,7 +10,11 @@
     "ML-DSA-65 signatures use the deterministic variant (FIPS 204 hedged=false, empty context).",
     "manifest_text is the exact body served at /.well-known/x402-payto-manifest.json (null = 404).",
     "dns maps a TXT owner name to its records, each already joined from its character strings. A name not in the map has no TXT records.",
-    "client.highest_seen is the highest sequence this client has verified for the origin; client.pinned_floor is a floor obtained independently of the origin (config, witness, out of band)."
+    "client.highest_seen is the highest sequence this client has verified for the origin; client.pinned_floor is a floor obtained independently of the origin (config, witness, out of band).",
+    "schema_version 2: every expected result asserts two fields that must not be flattened. binding = the #4524 outcome for the payTo binding, in #4524 vocabulary (verified | mismatch | malformed | absent | unchecked). rollback = checked | not-checked-cold-floor | refused | not-checked, with rollback_reason. outcome, reason and freshness are kept from schema_version 1.",
+    "not-checked-cold-floor is reachable only after the signature verified. A missing or invalid key record is rollback not-checked (no-key-record), never min=0.",
+    "A vector whose input has `steps` runs each step in order from input.client, carrying client state: highest_seen = max(highest_seen, sequence) after a step whose rollback is checked or not-checked-cold-floor. expected.steps[i] holds each step result plus client_after; the top-level expected fields repeat the last step.",
+    "rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564."
   ],
   "keys": [
     {
@@ -69,7 +75,10 @@
       "expected": {
         "outcome": "verified",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "verified",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -96,7 +105,10 @@
       "expected": {
         "outcome": "verified",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "verified",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -123,7 +135,10 @@
       "expected": {
         "outcome": "verified",
         "reason": null,
-        "freshness": "pinned"
+        "freshness": "pinned",
+        "binding": "verified",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -150,7 +165,10 @@
       "expected": {
         "outcome": "not-checked-cold-floor",
         "reason": null,
-        "freshness": "dns-only"
+        "freshness": "dns-only",
+        "binding": "verified",
+        "rollback": "not-checked-cold-floor",
+        "rollback_reason": "no-independent-floor"
       }
     },
     {
@@ -177,7 +195,10 @@
       "expected": {
         "outcome": "refused-rollback",
         "reason": "below-highest-seen",
-        "freshness": null
+        "freshness": null,
+        "binding": "mismatch",
+        "rollback": "refused",
+        "rollback_reason": "below-highest-seen"
       }
     },
     {
@@ -204,7 +225,10 @@
       "expected": {
         "outcome": "not-checked-cold-floor",
         "reason": null,
-        "freshness": "dns-only"
+        "freshness": "dns-only",
+        "binding": "verified",
+        "rollback": "not-checked-cold-floor",
+        "rollback_reason": "no-independent-floor"
       }
     },
     {
@@ -231,7 +255,10 @@
       "expected": {
         "outcome": "refused-rollback",
         "reason": "below-pinned-floor",
-        "freshness": null
+        "freshness": null,
+        "binding": "mismatch",
+        "rollback": "refused",
+        "rollback_reason": "below-pinned-floor"
       }
     },
     {
@@ -258,7 +285,10 @@
       "expected": {
         "outcome": "refused-rollback",
         "reason": "below-dns-min",
-        "freshness": null
+        "freshness": null,
+        "binding": "mismatch",
+        "rollback": "refused",
+        "rollback_reason": "below-dns-min"
       }
     },
     {
@@ -285,7 +315,10 @@
       "expected": {
         "outcome": "refused-signature",
         "reason": "bad-signature",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "signature-not-verified"
       }
     },
     {
@@ -312,7 +345,10 @@
       "expected": {
         "outcome": "refused-signature",
         "reason": "bad-signature",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "signature-not-verified"
       }
     },
     {
@@ -339,7 +375,10 @@
       "expected": {
         "outcome": "refused-origin",
         "reason": "origin-mismatch",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "origin-not-verified"
       }
     },
     {
@@ -369,7 +408,10 @@
       "expected": {
         "outcome": "refused-origin",
         "reason": "kid-outside-origin",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "origin-not-verified"
       }
     },
     {
@@ -396,7 +438,10 @@
       "expected": {
         "outcome": "not-checked",
         "reason": "no-key-record",
-        "freshness": null
+        "freshness": null,
+        "binding": "unchecked",
+        "rollback": "not-checked",
+        "rollback_reason": "no-key-record"
       }
     },
     {
@@ -423,7 +468,10 @@
       "expected": {
         "outcome": "refused-signature",
         "reason": "alg-mismatch",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "signature-not-verified"
       }
     },
     {
@@ -450,7 +498,10 @@
       "expected": {
         "outcome": "excluded",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "mismatch",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -477,7 +528,10 @@
       "expected": {
         "outcome": "excluded",
         "reason": null,
-        "freshness": "dns-only"
+        "freshness": "dns-only",
+        "binding": "mismatch",
+        "rollback": "not-checked-cold-floor",
+        "rollback_reason": "no-independent-floor"
       }
     },
     {
@@ -504,7 +558,10 @@
       "expected": {
         "outcome": "not-listed",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "absent",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -531,7 +588,10 @@
       "expected": {
         "outcome": "excluded",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "mismatch",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -558,7 +618,10 @@
       "expected": {
         "outcome": "excluded",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "mismatch",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -585,7 +648,10 @@
       "expected": {
         "outcome": "verified",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "verified",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -612,7 +678,10 @@
       "expected": {
         "outcome": "excluded",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "mismatch",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -639,7 +708,10 @@
       "expected": {
         "outcome": "refused-malformed",
         "reason": "duplicate-key",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "malformed"
       }
     },
     {
@@ -666,7 +738,10 @@
       "expected": {
         "outcome": "refused-malformed",
         "reason": "duplicate-key",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "malformed"
       }
     },
     {
@@ -693,7 +768,10 @@
       "expected": {
         "outcome": "verified",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "verified",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -720,7 +798,10 @@
       "expected": {
         "outcome": "refused-malformed",
         "reason": "schema",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "malformed"
       }
     },
     {
@@ -747,7 +828,10 @@
       "expected": {
         "outcome": "refused-malformed",
         "reason": "schema",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "malformed"
       }
     },
     {
@@ -774,7 +858,10 @@
       "expected": {
         "outcome": "refused-malformed",
         "reason": "schema",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "malformed"
       }
     },
     {
@@ -801,7 +888,10 @@
       "expected": {
         "outcome": "refused-malformed",
         "reason": "invalid-json",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "malformed"
       }
     },
     {
@@ -828,7 +918,10 @@
       "expected": {
         "outcome": "refused-malformed",
         "reason": "invalid-json",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "malformed"
       }
     },
     {
@@ -855,7 +948,10 @@
       "expected": {
         "outcome": "absent",
         "reason": null,
-        "freshness": null
+        "freshness": null,
+        "binding": "absent",
+        "rollback": "not-checked",
+        "rollback_reason": "no-manifest"
       }
     },
     {
@@ -882,7 +978,10 @@
       "expected": {
         "outcome": "verified",
         "reason": null,
-        "freshness": "warm"
+        "freshness": "warm",
+        "binding": "verified",
+        "rollback": "checked",
+        "rollback_reason": null
       }
     },
     {
@@ -909,7 +1008,10 @@
       "expected": {
         "outcome": "refused-signature",
         "reason": "key-hash-mismatch",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "signature-not-verified"
       }
     },
     {
@@ -936,7 +1038,10 @@
       "expected": {
         "outcome": "refused-signature",
         "reason": "bad-signature",
-        "freshness": null
+        "freshness": null,
+        "binding": "malformed",
+        "rollback": "not-checked",
+        "rollback_reason": "signature-not-verified"
       }
     },
     {
@@ -963,7 +1068,10 @@
       "expected": {
         "outcome": "not-checked",
         "reason": "unsupported-alg",
-        "freshness": null
+        "freshness": null,
+        "binding": "unchecked",
+        "rollback": "not-checked",
+        "rollback_reason": "unsupported-alg"
       }
     },
     {
@@ -990,7 +1098,164 @@
       "expected": {
         "outcome": "not-checked",
         "reason": "unsupported-version",
-        "freshness": null
+        "freshness": null,
+        "binding": "unchecked",
+        "rollback": "not-checked",
+        "rollback_reason": "unsupported-version"
+      }
+    },
+    {
+      "id": "rollback-v5-cold-no-floor",
+      "description": "Restored v5 (lists the retired address) to a COLD client, and the key record at kid has been deleted. Step 6 stops: no key, so no signature was verified and no floor exists. A missing record is not min=0; reporting not-checked-cold-floor here would claim a verified signature that never happened.",
+      "credit": "vina (via zambodotdev, Colony thread)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+        "dns": {},
+        "client": {
+          "highest_seen": null,
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "not-checked",
+        "reason": "no-key-record",
+        "freshness": null,
+        "binding": "unchecked",
+        "rollback": "not-checked",
+        "rollback_reason": "no-key-record"
+      }
+    },
+    {
+      "id": "rollback-v5-warm-no-floor",
+      "description": "The same strip against a WARM client that has seen v7. Still not-checked / no-key-record: the signature cannot be checked, so the manifest's own sequence cannot be trusted to refuse it either, and the payTo is never reported as verified.",
+      "credit": "vina (via zambodotdev, Colony thread)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+        "dns": {},
+        "client": {
+          "highest_seen": 7,
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "not-checked",
+        "reason": "no-key-record",
+        "freshness": null,
+        "binding": "unchecked",
+        "rollback": "not-checked",
+        "rollback_reason": "no-key-record"
+      }
+    },
+    {
+      "id": "rollback-cold-then-warm",
+      "description": "Cold client fetches v7 (DNS min 7): not-checked-cold-floor, and it records highest_seen=7. The attacker then restores v5 and lowers DNS min to 5: refused-rollback below-highest-seen. A third fetch of v7 is verified [warm]. Cold is a one-time state, and the refusal comes from the state the first, unverified-floor fetch left behind.",
+      "input": {
+        "client": {
+          "highest_seen": null,
+          "pinned_floor": null
+        },
+        "steps": [
+          {
+            "request": {
+              "resource": "https://api.example.com/v1/forecast",
+              "network": "eip155:8453",
+              "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+              "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+            },
+            "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+            "dns": {
+              "s1._x402key.api.example.com": [
+                "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+              ]
+            }
+          },
+          {
+            "request": {
+              "resource": "https://api.example.com/v1/forecast",
+              "network": "eip155:8453",
+              "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+              "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+            },
+            "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+            "dns": {
+              "s1._x402key.api.example.com": [
+                "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=5"
+              ]
+            }
+          },
+          {
+            "request": {
+              "resource": "https://api.example.com/v1/forecast",
+              "network": "eip155:8453",
+              "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+              "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+            },
+            "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+            "dns": {
+              "s1._x402key.api.example.com": [
+                "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "verified",
+        "reason": null,
+        "freshness": "warm",
+        "binding": "verified",
+        "rollback": "checked",
+        "rollback_reason": null,
+        "steps": [
+          {
+            "outcome": "not-checked-cold-floor",
+            "reason": null,
+            "freshness": "dns-only",
+            "binding": "verified",
+            "rollback": "not-checked-cold-floor",
+            "rollback_reason": "no-independent-floor",
+            "client_after": {
+              "highest_seen": 7,
+              "pinned_floor": null
+            }
+          },
+          {
+            "outcome": "refused-rollback",
+            "reason": "below-highest-seen",
+            "freshness": null,
+            "binding": "mismatch",
+            "rollback": "refused",
+            "rollback_reason": "below-highest-seen",
+            "client_after": {
+              "highest_seen": 7,
+              "pinned_floor": null
+            }
+          },
+          {
+            "outcome": "verified",
+            "reason": null,
+            "freshness": "warm",
+            "binding": "verified",
+            "rollback": "checked",
+            "rollback_reason": null,
+            "client_after": {
+              "highest_seen": 7,
+              "pinned_floor": null
+            }
+          }
+        ]
       }
     }
   ]

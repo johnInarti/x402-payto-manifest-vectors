@@ -6,12 +6,48 @@ The proposal text is in [`PROPOSAL.md`](PROPOSAL.md).
 
 ## What the vectors cover
 
-There are 35 cases. Each one gives the manifest body, the DNS records, the client state and the expected `{outcome, reason, freshness}`.
+There are 38 cases (v1.1.0, `schema_version: 2`). Each one gives the manifest body, the DNS records, the client state and the expected result.
+
+### Two fields, not one
+
+Every expected result asserts two fields that must not be flattened into one:
+
+- **`binding`**: the [#4524](https://github.com/x402-foundation/x402/pull/4524) outcome for the `payTo` binding, in #4524's own vocabulary: `verified`, `mismatch`, `malformed`, `absent`, `unchecked`.
+- **`rollback`**: this profile's rollback check, one of
+  - `checked`: steps 1 to 8 passed against `highest_seen` or a pinned floor;
+  - `not-checked-cold-floor`: the signature verified, but the only floor is the DNS `min` a TXT writer controls;
+  - `refused`: step 8 refused;
+  - `not-checked`: the profile stopped before step 8, so nothing is known about the sequence.
+
+  `rollback_reason` says why: `below-highest-seen`, `below-pinned-floor`, `below-dns-min`, `no-independent-floor`, `no-key-record`, `signature-not-verified`, `origin-not-verified`, `malformed`, `unsupported-alg`, `unsupported-version`, `no-manifest`, or `null` when `checked`.
+
+So a cold client that accepts a listed manifest reports `binding: verified, rollback: not-checked-cold-floor`. A downstream implementation that maps that to plain "verified" fails the vectors. The fields from schema version 1, `outcome`, `reason` and `freshness`, are still there and unchanged. The full table is in [`PROPOSAL.md`](PROPOSAL.md#outcomes).
+
+Note on spelling: `binding` uses #4524's word for the not-checked state, `unchecked`. `rollback` uses this profile's `not-checked`. A stripped key record therefore reads `binding: unchecked, rollback: not-checked`.
+
+### Multi-step vectors (`steps`)
+
+Most vectors are single-shot: `input` has `request`, `manifest_text`, `dns` and `client`. A vector whose `input` has a `steps` array instead runs a sequence of fetches against one client:
+
+```json
+"input":    { "client": { "highest_seen": null, "pinned_floor": null },
+              "steps": [ { "request": {...}, "manifest_text": "...", "dns": {...} }, ... ] },
+"expected": { "...last step's fields...": "...",
+              "steps": [ { "outcome": "...", "binding": "...", "rollback": "...", "client_after": { "highest_seen": 7, "pinned_floor": null } }, ... ] }
+```
+
+Start from `input.client` and run each step in order. After a step whose `rollback` is `checked` or `not-checked-cold-floor` (that is, steps 1 to 8 passed), set `highest_seen = max(highest_seen, sequence)`. Otherwise leave the state alone. Each step must match `expected.steps[i]`, including `client_after`. The top-level expected fields repeat the last step.
+
+### Cases
 
 - **The rollback pair.** This is the case @zambodotdev raised in #4320:
   - `rollback-v5-warm`: a restored v5 manifest reaches a client that has already seen v7, with the DNS `min` lowered to 5. Expected: `refused-rollback`.
   - `rollback-v5-cold-min-lowered`: the same v5 reaches a cold client, and the floor exists only in DNS the attacker controls. Expected: `not-checked-cold-floor`, not `verified`.
   - `rollback-v5-cold-pinned`: a cold client with an independent pinned floor of 7. Expected: `refused-rollback`.
+- **The stripped key record.** Proposed by vina (via zambodotdev, Colony thread), ruled in [#4564](https://github.com/x402-foundation/x402/issues/4564):
+  - `rollback-v5-cold-no-floor`: a cold client gets the listed, restored v5 manifest, and the key record at `kid` is gone. Expected: `not-checked` / `no-key-record` on both fields. A missing record is not `min=0`, and `not-checked-cold-floor` is only reachable after the signature verified.
+  - `rollback-v5-warm-no-floor`: the same strip against a client that has seen v7. Also `not-checked` / `no-key-record`. The unauthenticated `sequence` isn't used to refuse it, and the `payTo` is never reported as verified.
+- **The cold-to-warm transition** (`rollback-cold-then-warm`, three steps): a cold client accepts v7 as `not-checked-cold-floor` and records `highest_seen = 7`. A restored v5, with the DNS `min` lowered to 5, is then `refused-rollback` (`below-highest-seen`). Fetching v7 again gives `verified [warm]`.
 - **Signature, origin and key binding**, for both Ed25519 and ML-DSA-65 (deterministic mode).
 - **`complete=true` exclusion** versus `complete=false` not-listed.
 - **Parsing traps:**
@@ -29,18 +65,37 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 PYTHON=.venv/bin/python bash verificador/correr.sh
 ```
 
-Expected output:
+Expected output (full run in [`verificador/resultados.txt`](verificador/resultados.txt)):
 
 ```
 deterministic: identical
-node: 35/35 vectors reproduce the expected outcome
-python: 35/35 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+node: 38/38 vectors reproduce the expected outcome
+python: 38/38 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+...
+sabotage collapse-rollback caught by the vectors (node fails: 4 cases, ...)
+sabotage missing-key-as-min0 caught by the vectors (node fails: 3 cases, ...)
+sabotage collapse-rollback caught by the vectors (python fails: 4 cases, ...)
+sabotage missing-key-as-min0 caught by the vectors (python fails: 3 cases, ...)
+all checks passed: both verifiers reproduce every vector, and both sabotages are caught
 ```
+
+### Negative self-test
+
+The runner also proves the vectors catch two shortcuts. Each verifier has a sabotage mode, set with `X402_SABOTAGE` and never meant for real use:
+
+| Mode | The shortcut | Cases it must fail |
+|---|---|---|
+| `collapse-rollback` | Flattens `rollback` into `binding`: a cold, DNS-only floor is reported as `verified` with rollback `checked` | `valid-v7-cold-dns-floor`, `rollback-v5-cold-min-lowered`, `complete-absent-excluded-cold`, `rollback-cold-then-warm` (step 1) |
+| `missing-key-as-min0` | Treats a missing key record as `min=0` and keeps going to step 10 | `rollback-v5-cold-no-floor` (gives `not-checked-cold-floor`), `rollback-v5-warm-no-floor` (gives `refused-rollback`), `no-key-record` (gives `verified`) |
+
+The runner fails if a sabotaged verifier passes, or if it doesn't fail every listed case.
 
 `vectors/generar.mjs` regenerates `vectors/manifest-vectors.json` byte for byte. When a Python library is missing, the verifier reports SKIP, never PASS.
 
 **All keys are test keys.** They're derived from public labels (`seed = SHA-256(label)`), and none is used in production.
 
 ## License
+
+Changes are listed in [`CHANGELOG.md`](CHANGELOG.md).
 
 Apache-2.0. Maintained by FractalAI (Colombia). Corrections and additional cases are welcome as issues or PRs.

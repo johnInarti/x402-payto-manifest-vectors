@@ -64,30 +64,39 @@ Inputs: the 402's `payTo`, `network` and `asset`; the resource URL; the manifest
 3. If `v` ≠ 1: `not-checked`.
 4. If `origin` ≠ the resource origin, or `kid` is not under `_x402key.<resource host>`: `refused-origin`.
 5. If `alg` is unsupported: `not-checked`.
-6. Resolve TXT at `kid`. If there isn't exactly one valid `x402key1` record: `not-checked`.
+6. Resolve TXT at `kid`. If there isn't exactly one valid `x402key1` record: `not-checked` (reason `no-key-record`). Stop here. A missing or invalid record is **not** a record with `min=0`: with no key, no signature has been verified, so the verifier MUST NOT continue to steps 8 to 10 and MUST NOT report `not-checked-cold-floor`. The manifest's own `sequence` is unauthenticated at this point, so it is not compared with `highest_seen` either: a warm client also gets `not-checked`, not `refused-rollback`, and the `payTo` is never reported as verified.
 7. Record `alg` ≠ manifest `alg`, `h=` ≠ SHA-256(`pub`), or the signature fails: `refused-signature`.
 8. If `sequence` < `highest_seen`, or < `pinned_floor`, or < DNS `min`: `refused-rollback`, checked in that order.
 9. Freshness: `warm` if the client has a `highest_seen`, `pinned` if it has an independent floor, otherwise `dns-only`.
 10. Look for `payTo` among the entries for `network`. For `eip155`, compare all 40 hex digits, case-insensitively. Other namespaces compare exact bytes. If the entry has `asset`, it must equal the 402's asset.
-    - Listed with `warm` or `pinned` freshness: `verified`. Listed with `dns-only`: `not-checked-cold-floor`.
+    - Listed with `warm` or `pinned` freshness: `verified`. Listed with `dns-only`: `not-checked-cold-floor`. This is the only way to reach `not-checked-cold-floor`, so it always means the signature verified and only the floor is missing.
     - Not listed and `complete`: `excluded`. Not listed otherwise: `not-listed`.
 
 The client updates `highest_seen` only after steps 1 to 8 pass. That includes `not-checked-cold-floor`, so a cold client becomes warm on first use.
 
 ## Outcomes
 
-| Outcome | Meaning | Client action | #4524 outcome |
-|---|---|---|---|
-| `verified` | Signed, current against a floor independent of DNS, `payTo` listed | Pay | `verified` |
-| `not-checked-cold-floor` | Signed and listed, but the only floor is DNS `min`, which a TXT writer controls | Normal policy. Never report as `verified`. Record the sequence. | `verified` for the binding; rollback unchecked. That is no weaker than #4524 today. |
-| `refused-rollback` | Below `highest_seen`, below a pinned floor, or below DNS `min` | SHOULD NOT pay without confirmation | `mismatch` |
-| `excluded` | Valid manifest with `complete: true` that doesn't list `payTo` on this network | SHOULD NOT pay without confirmation | `mismatch` |
-| `not-listed` | Valid manifest with `complete: false` that doesn't list `payTo` | Fall back to the #4524 record | `absent` |
-| `refused-signature` | Bad signature, key hash mismatch, or algorithm mismatch | Decide as if absent; MAY report to the seller | `malformed` (signature status `invalid`) |
-| `refused-origin` | Manifest for another origin, or key outside it | Decide as if absent | `malformed` |
-| `refused-malformed` | Not strict JSON, duplicate keys, or schema violation | Decide as if absent | `malformed` |
-| `not-checked` | Unsupported `v` or `alg`, or no key record | Normal policy | `unchecked` |
-| `absent` | No manifest | Fall back to #4524 | `absent` |
+A verifier reports two fields, never one, so nothing downstream can flatten them (@zambodotdev's point on the #4524 mapping):
+
+- **`binding`**: the #4524 outcome for the `payTo` binding, in #4524's own vocabulary (`verified`, `mismatch`, `malformed`, `absent`, `unchecked`).
+- **`rollback`**: whether this profile checked the sequence floor. `checked` (steps 1 to 8 passed against `highest_seen` or a pinned floor), `not-checked-cold-floor` (the signature verified, but the only floor is DNS `min`), `refused` (step 8 refused), or `not-checked` (the profile stopped before step 8). It comes with a `rollback_reason`.
+
+The single `outcome` below is kept as a summary. A consumer that needs one bit reads both fields: `binding: verified` with `rollback: not-checked-cold-floor` is not the same result as `binding: verified` with `rollback: checked`.
+
+| Outcome | Meaning | Client action | `binding` (#4524) | `rollback` (`rollback_reason`) |
+|---|---|---|---|---|
+| `verified` | Signed, current against a floor independent of DNS, `payTo` listed | Pay | `verified` | `checked` |
+| `not-checked-cold-floor` | Signed and listed, but the only floor is DNS `min`, which a TXT writer controls | Normal policy. Never report as `verified`. Record the sequence. | `verified` (no weaker than #4524 today) | `not-checked-cold-floor` (`no-independent-floor`) |
+| `refused-rollback` | Below `highest_seen`, below a pinned floor, or below DNS `min` | SHOULD NOT pay without confirmation | `mismatch` | `refused` (`below-highest-seen`, `below-pinned-floor` or `below-dns-min`) |
+| `excluded` | Valid manifest with `complete: true` that doesn't list `payTo` on this network | SHOULD NOT pay without confirmation | `mismatch` | `checked`, or `not-checked-cold-floor` for a cold client |
+| `not-listed` | Valid manifest with `complete: false` that doesn't list `payTo` | Fall back to the #4524 record | `absent` | `checked`, or `not-checked-cold-floor` for a cold client |
+| `refused-signature` | Bad signature, key hash mismatch, or algorithm mismatch | Decide as if absent; MAY report to the seller | `malformed` (signature status `invalid`) | `not-checked` (`signature-not-verified`) |
+| `refused-origin` | Manifest for another origin, or key outside it | Decide as if absent | `malformed` | `not-checked` (`origin-not-verified`) |
+| `refused-malformed` | Not strict JSON, duplicate keys, or schema violation | Decide as if absent | `malformed` | `not-checked` (`malformed`) |
+| `not-checked` | Unsupported `v` or `alg`, or no valid key record (step 6) | Normal policy | `unchecked` | `not-checked` (`unsupported-version`, `unsupported-alg` or `no-key-record`) |
+| `absent` | No manifest | Fall back to #4524 | `absent` | `not-checked` (`no-manifest`) |
+
+`not-checked-cold-floor` is reachable only after the signature verified. A stripped key record gives `not-checked` / `no-key-record` on both fields, for a cold client and for a warm one (vectors `rollback-v5-cold-no-floor` and `rollback-v5-warm-no-floor`, proposed by vina via @zambodotdev). An attacker who deletes the record gets the same plain `not-checked` as any unsupported input, never a quieter "checked but cold" result.
 
 `excluded` is allowed for a cold client. A rolled-back manifest can stop a payment, but it can't send one somewhere else.
 
@@ -117,12 +126,12 @@ The algorithm is a field, not an assumption. Ed25519 is fine for short-lived key
 
 ## Test vectors and verifiers
 
-There are 35 deterministic vectors. Keys come from fixed seeds, and ML-DSA-65 signs in its deterministic mode. Each vector gives the manifest body, the DNS records, the client state and the expected `{outcome, reason, freshness}`. The warm and cold rollback pair is `rollback-v5-warm` and `rollback-v5-cold-min-lowered`. Two independent verifiers reproduce all 35: one in Node on @noble, one in Python on `cryptography` and pure-Python FIPS 204. [link to vectors]
+There are 38 deterministic vectors (v1.1.0). Keys come from fixed seeds, and ML-DSA-65 signs in its deterministic mode. Each vector gives the manifest body, the DNS records, the client state and the expected `{outcome, reason, freshness}` plus the two fields `binding` and `rollback` (with `rollback_reason`). The warm and cold rollback pair is `rollback-v5-warm` and `rollback-v5-cold-min-lowered`; the stripped key record is `rollback-v5-cold-no-floor` and `rollback-v5-warm-no-floor`; `rollback-cold-then-warm` is a multi-step vector that carries client state from a cold `not-checked-cold-floor` fetch of v7 to a `refused-rollback` of the restored v5. Two independent verifiers reproduce all 38: one in Node on @noble, one in Python on `cryptography` and pure-Python FIPS 204. Each verifier also has a sabotage mode that flattens `rollback` into `binding`, and one that treats a missing key record as `min=0`; the runner shows the vectors fail both. https://github.com/johnInarti/x402-payto-manifest-vectors
 
 ## Open questions
 
-1. Should a `use=payto` key record work like #4524's DNS precedence, so that once it is published, a missing or refused manifest counts against the `payTo` instead of falling back?
+1. Should a `use=payto` key record work like #4524's DNS precedence, so that once it is published, a missing or refused manifest counts against the `payTo` instead of falling back? (@zambodotdev's lean: a record the client could not verify should not count against the `payTo`, since the same strip cannot both hide the record and accuse with it.)
 2. Should `kid` be allowed under a parent domain, up to the registrable domain, or stay limited to the exact host?
 3. Should `min` stay in the key record, or is a witness log the only floor worth specifying?
 
-Thanks to @zambodotdev for the cold/warm split and to @benmcalillycreative for keeping this separate from #4524 and offering to reuse the rollback cases in the guard tests.
+Thanks to @zambodotdev for the cold/warm split and the two-field mapping, to vina (via @zambodotdev, Colony thread) for the stripped key record case, and to @benmcalillycreative for keeping this separate from #4524 and offering to reuse the rollback cases in the guard tests.

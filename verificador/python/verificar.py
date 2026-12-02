@@ -224,69 +224,140 @@ def verify_sig(alg, pub, msg, sig):
         return False
 
 
+# SABOTAGE (self-test only; never set in real use). The runner turns these on to prove the vectors catch them:
+#   collapse-rollback    flattens rollback into binding: a cold, DNS-only floor is reported as verified / checked
+#   missing-key-as-min0  treats a missing key record as "min=0": skips the signature and keeps walking to step 10
+SABOTAGE = os.environ.get("X402_SABOTAGE", "")
+FIELDS = ("outcome", "reason", "freshness", "binding", "rollback", "rollback_reason")
+
+
 def verify(inp):
-    def r(outcome, reason=None, freshness=None):
-        return {"outcome": outcome, "reason": reason, "freshness": freshness}
+    """Returns the six asserted fields, plus "seq" only when steps 1-8 passed (so the caller can update
+    highest_seen). Each return names `binding` (#4524 vocabulary) and `rollback` itself."""
+    def stop(outcome, reason, binding, rollback_reason):
+        return {"outcome": outcome, "reason": reason, "freshness": None, "binding": binding,
+                "rollback": "not-checked", "rollback_reason": rollback_reason}
 
     req, text, dns, client = inp["request"], inp["manifest_text"], inp["dns"], inp["client"]
     if text is None:
-        return r("absent")
+        return stop("absent", None, "absent", "no-manifest")
     try:
         m = parse_strict(text)
         check_schema(m)
     except Malformed as e:
-        return r("refused-malformed", e.reason)
+        return stop("refused-malformed", e.reason, "malformed", "malformed")
     if m["v"] != 1:
-        return r("not-checked", "unsupported-version")
+        return stop("not-checked", "unsupported-version", "unchecked", "unsupported-version")
 
     origin, host = origin_of(req["resource"])
     if m["origin"] != origin:
-        return r("refused-origin", "origin-mismatch")
+        return stop("refused-origin", "origin-mismatch", "malformed", "origin-not-verified")
     kid = m["kid"].lower()
     suffix = "._x402key." + host
     if not kid.endswith(suffix) or not re.match(r"^[a-z0-9-]{1,63}$", kid[: -len(suffix)]):
-        return r("refused-origin", "kid-outside-origin")
+        return stop("refused-origin", "kid-outside-origin", "malformed", "origin-not-verified")
 
     if m["alg"] not in SUPPORTED_ALGS:
-        return r("not-checked", "unsupported-alg")
+        return stop("not-checked", "unsupported-alg", "unchecked", "unsupported-alg")
     recs = [x for x in (parse_key_record(s) for s in dns.get(kid, [])) if x]
     if len(recs) != 1:
-        return r("not-checked", "no-key-record")
-    rec = recs[0]
-    if rec["alg"] != m["alg"]:
-        return r("refused-signature", "alg-mismatch")
-
-    if rec["k"] is not None:
-        pub = b64u_decode(rec["k"])
+        # Step 6: no valid key record means nothing can be verified. It is NOT a record with min=0.
+        if SABOTAGE != "missing-key-as-min0":
+            return stop("not-checked", "no-key-record", "unchecked", "no-key-record")
+        rec = None
     else:
-        if not rec["h"].startswith("sha256:") or "pub" not in m:
-            return r("refused-signature", "key-hash-mismatch")
-        pub = b64u_decode(m["pub"])
-        if pub is None or hashlib.sha256(pub).hexdigest() != rec["h"][7:].lower():
-            return r("refused-signature", "key-hash-mismatch")
-    sig = b64u_decode(m["sig"])
-    body = {k: v for k, v in m.items() if k != "sig"}
-    msg = DOMAIN_SEP + jcs(body).encode("utf-8")
-    if pub is None or sig is None or not verify_sig(m["alg"], pub, msg, sig):
-        return r("refused-signature", "bad-signature")
+        rec = recs[0]
 
+    if rec is not None:
+        if rec["alg"] != m["alg"]:
+            return stop("refused-signature", "alg-mismatch", "malformed", "signature-not-verified")
+        if rec["k"] is not None:
+            pub = b64u_decode(rec["k"])
+        else:
+            if not rec["h"].startswith("sha256:") or "pub" not in m:
+                return stop("refused-signature", "key-hash-mismatch", "malformed", "signature-not-verified")
+            pub = b64u_decode(m["pub"])
+            if pub is None or hashlib.sha256(pub).hexdigest() != rec["h"][7:].lower():
+                return stop("refused-signature", "key-hash-mismatch", "malformed", "signature-not-verified")
+        sig = b64u_decode(m["sig"])
+        body = {k: v for k, v in m.items() if k != "sig"}
+        msg = DOMAIN_SEP + jcs(body).encode("utf-8")
+        if pub is None or sig is None or not verify_sig(m["alg"], pub, msg, sig):
+            return stop("refused-signature", "bad-signature", "malformed", "signature-not-verified")
+    dns_min = rec["min"] if rec is not None else 0  # only the sabotage reaches here without a record
+
+    # Step 8, rollback: independent floors first, then the DNS floor.
     seq = m["sequence"]
+
+    def refuse(why):
+        return {"outcome": "refused-rollback", "reason": why, "freshness": None, "binding": "mismatch",
+                "rollback": "refused", "rollback_reason": why}
     if client.get("highest_seen") is not None and seq < client["highest_seen"]:
-        return r("refused-rollback", "below-highest-seen")
+        return refuse("below-highest-seen")
     if client.get("pinned_floor") is not None and seq < client["pinned_floor"]:
-        return r("refused-rollback", "below-pinned-floor")
-    if rec["min"] is not None and seq < rec["min"]:
-        return r("refused-rollback", "below-dns-min")
+        return refuse("below-pinned-floor")
+    if dns_min is not None and seq < dns_min:
+        return refuse("below-dns-min")
     freshness = ("warm" if client.get("highest_seen") is not None
                  else "pinned" if client.get("pinned_floor") is not None else "dns-only")
+    cold = freshness == "dns-only" and SABOTAGE != "collapse-rollback"
+    base = {"freshness": freshness, "seq": seq,
+            "rollback": "not-checked-cold-floor" if cold else "checked",
+            "rollback_reason": "no-independent-floor" if cold else None}
 
+    # Step 10, membership.
     want_asset = (req.get("asset") or "").lower()
     listed = any(e["network"] == req["network"] and addr_eq(e["network"], e["address"], req["payTo"])
                  and ("asset" not in e or e["asset"].lower() == want_asset)
                  for e in m["entries"])
     if listed:
-        return r("not-checked-cold-floor" if freshness == "dns-only" else "verified", None, freshness)
-    return r("excluded" if m["complete"] else "not-listed", None, freshness)
+        return dict(base, outcome="not-checked-cold-floor" if cold else "verified", reason=None, binding="verified")
+    if m["complete"]:
+        return dict(base, outcome="excluded", reason=None, binding="mismatch")
+    return dict(base, outcome="not-listed", reason=None, binding="absent")
+
+
+def _pick(res):
+    return {f: res.get(f) for f in FIELDS}
+
+
+def _same(got, exp):
+    return all(got[f] == exp[f] for f in FIELDS if f in exp)
+
+
+def run_vector(v):
+    """Single-shot vector, or a `steps` vector that carries client state: highest_seen =
+    max(highest_seen, seq) after every step that passed steps 1-8."""
+    if "steps" not in v["input"]:
+        got = _pick(verify(v["input"]))
+        return _same(got, v["expected"]), got, []
+    client = {"highest_seen": None, "pinned_floor": None}
+    client.update(v["input"]["client"])
+    ok, detail, got = True, [], None
+    for i, st in enumerate(v["input"]["steps"]):
+        res = verify(dict(st, client=dict(client)))
+        if "seq" in res:
+            hs = client["highest_seen"]
+            client["highest_seen"] = res["seq"] if hs is None else max(hs, res["seq"])
+        got = _pick(res)
+        exp = v["expected"]["steps"][i]
+        step_ok = (_same(got, exp) and client["highest_seen"] == exp["client_after"]["highest_seen"]
+                   and client["pinned_floor"] == exp["client_after"]["pinned_floor"])
+        ok = ok and step_ok
+        detail.append((i, step_ok, dict(got, client_after=dict(client)), exp))
+    return ok and _same(got, v["expected"]), got, detail
+
+
+def _show(g):
+    s = g["outcome"]
+    if g["reason"]:
+        s += " (%s)" % g["reason"]
+    if g["freshness"]:
+        s += " [%s]" % g["freshness"]
+    s += " binding=%s rollback=%s" % (g["binding"], g["rollback"])
+    if g["rollback_reason"]:
+        s += "/%s" % g["rollback_reason"]
+    return s
 
 
 def main():
@@ -297,23 +368,24 @@ def main():
     passed = skipped = 0
     for v in vectors:
         try:
-            got = verify(v["input"])
+            ok, got, detail = run_vector(v)
         except Missing as e:
             skipped += 1
             print("SKIP  %-30s needs %s" % (v["id"], e))
             continue
-        exp = v["expected"]
-        ok = got == {"outcome": exp["outcome"], "reason": exp["reason"], "freshness": exp["freshness"]}
         passed += ok
-        line = "%s  %-30s %s" % ("PASS" if ok else "FAIL", v["id"], got["outcome"])
-        if got["reason"]:
-            line += " (%s)" % got["reason"]
-        if got["freshness"]:
-            line += " [%s]" % got["freshness"]
-        if not ok:
-            line += "   expected %s" % json.dumps(exp)
+        line = "%s  %-30s %s" % ("PASS" if ok else "FAIL", v["id"], _show(got))
+        if not ok and not detail:
+            line += "   expected %s" % json.dumps(v["expected"])
         print(line)
-    print("python: %d/%d vectors reproduce the expected outcome%s (Ed25519: %s, ML-DSA-65: %s)" % (
+        for i, step_ok, g, exp in detail:
+            line = "  %s  step %d: %s -> highest_seen=%s" % ("ok  " if step_ok else "FAIL", i + 1, _show(g),
+                                                           g["client_after"]["highest_seen"])
+            if not step_ok:
+                line += "   expected %s" % json.dumps(exp)
+            print(line)
+    print("python%s: %d/%d vectors reproduce the expected outcome%s (Ed25519: %s, ML-DSA-65: %s)" % (
+        " [SABOTAGE=%s]" % SABOTAGE if SABOTAGE else "",
         passed, len(vectors), ", %d skipped" % skipped if skipped else "",
         "cryptography" if HAVE_ED25519 else "missing", "dilithium-py" if HAVE_MLDSA else "missing"))
     sys.exit(0 if passed == len(vectors) else 1)
