@@ -7,12 +7,20 @@
 - A third verifier, in Rust (`verificador/rust`), written from the text of `PROPOSAL.md` and only then compared with the Node and Python verifiers. Its own strict JSON parser and JCS, `ed25519-dalek` 2.2.0 and `fips204` 0.4.6 (ML-DSA-65), all dependencies pinned in `Cargo.lock`. Sabotage modes via `--sabotage=<mode>` or `X402_SABOTAGE`.
 - `verificador/rust/AMBIGUEDADES.md`: the places where the text leaves a choice open, what each verifier does, and a suggested resolution. None changes a result in the 39 vectors.
 - `verificador/correr.sh` builds and runs the Rust verifier, runs its three sabotage modes, and now also requires the three verifiers to fail exactly the same set of cases under each mode.
+- Case 40 `unknown-alg-with-valid-4524-proof` and case 41 `unknown-version-with-valid-4524-proof` (`AMBIGUEDADES.md` C3, committed in [x402-foundation/x402#4564](https://github.com/x402-foundation/x402/issues/4564); ids as named there). The inputs of `unknown-alg` and `unknown-version` plus a valid #4524 proof for the same `payTo` (`payout_proof_4524: verified`). Expected: `outcome: not-checked`, `reason` and `rollback_reason` `unsupported-alg` / `unsupported-version`, `rollback: not-checked`, `binding: verified`. Never refused. The `v: 2` body keeps the v1 schema; a v2 that drops v1 fields (C1) is out of scope. All three verifiers passed them without changes.
+- Sabotage `unsupported-accuses` in all three verifiers: on an unsupported `v` or `alg`, when the client has a #4524 result, it overrides that result and refuses the `payTo`. Before cases 40 and 41 it passed 39/39. The runner requires it to fail exactly cases 40 and 41, and the same set in all three verifiers.
+
+### Changed
+
+- `PROPOSAL.md`, "Unverifiable key records": names the two new vectors next to `stripped-record-with-valid-4524-proof`, and the vector count is 41 (v1.3.0). No rule changed: the text already gave `not-checked` with `unsupported-alg` / `unsupported-version` and the #4524 hand-off for these paths.
+- `AMBIGUEDADES.md`: C3 marked resolved.
+- Vectors file `release` is `1.3.0`. Cases 1 to 39 are byte-identical to v1.2.0.
 
 ### Results
 
-- 39 vectors, unchanged.
-- Node: 39/39. Python: 39/39. Rust: 39/39.
-- Each sabotage fails the same 4 cases in all three verifiers.
+- 41 vectors; the first 39 unchanged.
+- Node: 41/41. Python: 41/41. Rust: 41/41.
+- The three earlier sabotages each fail the same 4 cases in all three verifiers; `unsupported-accuses` fails the same 2 (cases 40 and 41).
 
 ## v1.2.0 (2026-12-02)
 

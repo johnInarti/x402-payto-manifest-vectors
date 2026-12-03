@@ -28,6 +28,9 @@ enum Sabotage {
     MissingKeyAsMin0,
     /// Counts an unverifiable key record against the payTo (refused).
     UnverifiedRecordAccuses,
+    /// On an unsupported v or alg, overrides the client's #4524 result and counts the manifest against the
+    /// payTo (refused). Without a #4524 result it behaves normally.
+    UnsupportedAccuses,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -455,6 +458,15 @@ fn verify(
     proof_4524: Option<&str>,
     sabotage: Sabotage,
 ) -> Outcome {
+    // Steps 3 and 5 end here. Sabotage unsupported-accuses: with a #4524 result in hand, accuse instead.
+    let unsupported = |reason: &'static str| {
+        if sabotage == Sabotage::UnsupportedAccuses && proof_4524.is_some() {
+            Outcome::stop("refused-rollback", Some(reason), "mismatch", reason)
+                .with_rollback("refused")
+        } else {
+            Outcome::not_checked(reason, proof_4524)
+        }
+    };
     // 1. No manifest.
     let Some(text) = manifest_text else {
         return Outcome::stop("absent", None, "absent", "no-manifest");
@@ -473,7 +485,7 @@ fn verify(
     };
     // 3. Version.
     if m.v != 1 {
-        return Outcome::not_checked("unsupported-version", proof_4524);
+        return unsupported("unsupported-version");
     }
     // 4. Origin and kid.
     let Some((origin, host)) = resource_origin(&req.resource) else {
@@ -490,7 +502,7 @@ fn verify(
     }
     // 5. Algorithm.
     if m.alg != "Ed25519" && m.alg != "ML-DSA-65" {
-        return Outcome::not_checked("unsupported-alg", proof_4524);
+        return unsupported("unsupported-alg");
     }
     // 6. Exactly one valid x402key1 record at kid.
     let mut records: Vec<KeyRecord> = dns(&kid)
@@ -723,6 +735,7 @@ fn main() {
         "collapse-rollback" => Sabotage::CollapseRollback,
         "missing-key-as-min0" => Sabotage::MissingKeyAsMin0,
         "unverified-record-accuses" => Sabotage::UnverifiedRecordAccuses,
+        "unsupported-accuses" => Sabotage::UnsupportedAccuses,
         other => {
             eprintln!("unknown sabotage mode: {other}");
             std::process::exit(2);
