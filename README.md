@@ -1,6 +1,6 @@
 # x402 payout manifest: test vectors and reference verifiers
 
-Deterministic test vectors and two independent reference verifiers for a **signed payout manifest with a sequence floor**. It's an additive profile to the payout-address proofs discussed in [x402-foundation/x402#4320](https://github.com/x402-foundation/x402/issues/4320) and implemented as an extension in [#4524](https://github.com/x402-foundation/x402/pull/4524).
+Deterministic test vectors and three independent verifiers (Node, Python, Rust) for a **signed payout manifest with a sequence floor**. It's an additive profile to the payout-address proofs discussed in [x402-foundation/x402#4320](https://github.com/x402-foundation/x402/issues/4320) and implemented as an extension in [#4524](https://github.com/x402-foundation/x402/pull/4524).
 
 The proposal text is in [`PROPOSAL.md`](PROPOSAL.md).
 
@@ -67,7 +67,7 @@ Start from `input.client` and run each step in order. After a step whose `rollba
 ```sh
 npm ci                                   # @noble/post-quantum 0.6.1, @noble/curves 2.2.0
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-PYTHON=.venv/bin/python bash verificador/correr.sh
+PYTHON=.venv/bin/python bash verificador/correr.sh   # also builds the Rust verifier (needs cargo)
 ```
 
 Expected output (full run in [`verificador/resultados.txt`](verificador/resultados.txt)):
@@ -76,12 +76,16 @@ Expected output (full run in [`verificador/resultados.txt`](verificador/resultad
 deterministic: identical
 node: 39/39 vectors reproduce the expected outcome
 python: 39/39 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+rust: 39/39 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 ...
 sabotage collapse-rollback caught by the vectors (node fails: 4 cases, ...)
 sabotage missing-key-as-min0 caught by the vectors (node fails: 4 cases, ...)
 sabotage unverified-record-accuses caught by the vectors (node fails: 4 cases, ...)
-(same three lines for python)
-all checks passed: both verifiers reproduce every vector, and all three sabotages are caught
+(same three lines for python and rust)
+collapse-rollback: identical (...)
+missing-key-as-min0: identical (...)
+unverified-record-accuses: identical (...)
+all checks passed: all three verifiers reproduce every vector, and all three sabotages are caught
 ```
 
 ### Negative self-test
@@ -94,7 +98,18 @@ The runner also proves the vectors catch three shortcuts. Each verifier has a sa
 | `missing-key-as-min0` | Treats a missing key record as `min=0` and keeps going to step 10 | `rollback-v5-cold-no-floor` (gives `not-checked-cold-floor`), `rollback-v5-warm-no-floor` (gives `refused-rollback`), `no-key-record` (gives `verified`), `stripped-record-with-valid-4524-proof` |
 | `unverified-record-accuses` | Counts a key record it couldn't verify against the `payTo` (`refused`) | `stripped-record-with-valid-4524-proof` (also fails `no-key-record` and the two `*-no-floor` cases) |
 
-The runner fails if a sabotaged verifier passes, or if it doesn't fail every listed case.
+The runner fails if a sabotaged verifier passes, if it doesn't fail every listed case, or if the three verifiers don't fail exactly the same set of cases under a mode.
+
+### The Rust verifier: is the text enough?
+
+[`verificador/rust`](verificador/rust) is a third verifier, written from the text of [`PROPOSAL.md`](PROPOSAL.md) before reading the other two. It has its own strict JSON parser and JCS, uses `ed25519-dalek` 2.2.0 (`verify_strict`) and `fips204` 0.4.6 for ML-DSA-65, and pins every dependency in `Cargo.lock`. It reproduces 39/39, and under each sabotage (`--sabotage=<mode>` or `X402_SABOTAGE`) it fails exactly the same 4 cases as Node and Python.
+
+So the text is enough for these vectors. It still leaves some choices open that the vectors don't reach, where two conforming verifiers can disagree (for example fractional seconds in `issued_at`, the 64 KB limit, how `asset` is compared, and the key record grammar). They are listed in [`verificador/rust/AMBIGUEDADES.md`](verificador/rust/AMBIGUEDADES.md).
+
+```sh
+cargo build --release --locked --manifest-path verificador/rust/Cargo.toml
+verificador/rust/target/release/verificar vectors/manifest-vectors.json
+```
 
 `vectors/generar.mjs` regenerates `vectors/manifest-vectors.json` byte for byte. When a Python library is missing, the verifier reports SKIP, never PASS.
 

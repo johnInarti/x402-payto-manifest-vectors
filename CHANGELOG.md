@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.3.0 (unreleased)
+
+### Added
+
+- A third verifier, in Rust (`verificador/rust`), written from the text of `PROPOSAL.md` and only then compared with the Node and Python verifiers. Its own strict JSON parser and JCS, `ed25519-dalek` 2.2.0 and `fips204` 0.4.6 (ML-DSA-65), all dependencies pinned in `Cargo.lock`. Sabotage modes via `--sabotage=<mode>` or `X402_SABOTAGE`.
+- `verificador/rust/AMBIGUEDADES.md`: the places where the text leaves a choice open, what each verifier does, and a suggested resolution. None changes a result in the 39 vectors.
+- `verificador/correr.sh` builds and runs the Rust verifier, runs its three sabotage modes, and now also requires the three verifiers to fail exactly the same set of cases under each mode.
+
+### Results
+
+- 39 vectors, unchanged.
+- Node: 39/39. Python: 39/39. Rust: 39/39.
+- Each sabotage fails the same 4 cases in all three verifiers.
+
 ## v1.2.0 (2026-12-02)
 
 Resolves open question 1 of the proposal, as ruled in [x402-foundation/x402#4564](https://github.com/x402-foundation/x402/issues/4564). Credit: zambodotdev and vina (via zambodotdev, Colony thread).
