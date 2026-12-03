@@ -2,10 +2,10 @@
 
 The Rust verifier was written from the text of [`PROPOSAL.md`](../../PROPOSAL.md) first. The Node and Python
 verifiers were read only afterwards, to resolve questions the text left open. The test was whether the text
-is enough to get 39/39. It is: the first build passed all 39 vectors and failed exactly the same 4 cases as the
+is enough to get 39/39. It is: the first build passed all 39 vectors (v1.2.0) and failed exactly the same 4 cases as the
 reference verifiers under each sabotage mode.
 
-The text still leaves the choices below open. None of them changes a result in the 39 vectors, but each one
+The text still leaves the choices below open. None of them changes a result in the 41 vectors, but each one
 can make two conforming verifiers disagree on some other input. For each one: what the text says, what the
 three verifiers do, and a suggested resolution.
 
@@ -140,7 +140,7 @@ three verifiers do, and a suggested resolution.
   `witnessed`) freshness". Step 9 defines only `warm`, `pinned` and `dns-only`, and no vector uses
   `witnessed`. None of the verifiers can produce it.
 
-### C3. Unsupported `v` or `alg` next to a valid #4524 proof
+### C3. Unsupported `v` or `alg` next to a valid #4524 proof — resolved in v1.3.0
 
 - "Unverifiable key records" groups a missing record, an invalid record and an unsupported `v` or `alg`
   together: none of them may count against the `payTo`. The vectors pin the #4524 hand-off only for the
@@ -148,6 +148,14 @@ three verifiers do, and a suggested resolution.
   `unknown-version` with `payout_proof_4524`, so the sabotage `unverified-record-accuses` is caught only on
   the missing-record path. A verifier that accuses on an unsupported `alg` would still pass 39/39.
 - Suggestion: add `unknown-alg-with-valid-4524-proof` and `unknown-version-with-valid-4524-proof`.
+- **Resolved (v1.3.0).** The text already fixed the result (step 3 and step 5 give `not-checked` with
+  `unsupported-version` / `unsupported-alg`, and "Unverifiable key records" hands `binding` to #4524), so no
+  rule changed; `PROPOSAL.md` now names the two vectors. Both were added with those ids (as named in
+  x402-foundation/x402#4564): the inputs of `unknown-alg` and `unknown-version` plus
+  `payout_proof_4524: verified`, expected `binding: verified`, `rollback: not-checked`, never refused. The
+  `v: 2` body keeps the v1 schema, so C1 stays open. Node, Python and Rust passed both without changes. The
+  new sabotage `unsupported-accuses` (with a #4524 result in hand, refuse on an unsupported `v` or `alg`)
+  passed 39/39 before and now fails exactly these two cases in all three verifiers.
 
 ### C4. Selector syntax in `kid`
 

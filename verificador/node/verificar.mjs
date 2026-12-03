@@ -147,6 +147,8 @@ function addrEq(network, a, b) {
 //   collapse-rollback    flattens rollback into binding: a cold, DNS-only floor is reported as verified / checked
 //   missing-key-as-min0  treats a missing key record as "min=0": skips the signature and keeps walking to step 10
 //   unverified-record-accuses  counts a key record it could not verify against the payTo (refused)
+//   unsupported-accuses  on an unsupported v or alg, overrides the client's #4524 result and counts the manifest
+//                        against the payTo (refused); without a #4524 result it behaves normally
 const SABOTAGE = process.env.X402_SABOTAGE ?? '';
 
 // Each return names both fields itself: `binding` (#4524 vocabulary) and `rollback` (+ rollback_reason).
@@ -159,16 +161,19 @@ export function verify(input) {
   return res;
 }
 
-function verifyManifest({ request, manifest_text, dns, client }) {
+function verifyManifest({ request, manifest_text, dns, client, payout_proof_4524 }) {
   const stop = (outcome, reason, binding, rollback_reason) =>
     ({ outcome, reason, freshness: null, binding, rollback: 'not-checked', rollback_reason });
+  const unsupported = (reason) => (SABOTAGE === 'unsupported-accuses' && payout_proof_4524 != null)
+    ? { outcome: 'refused-rollback', reason, freshness: null, binding: 'mismatch', rollback: 'refused', rollback_reason: reason }
+    : stop('not-checked', reason, 'unchecked', reason);
   if (manifest_text === null || manifest_text === undefined) return stop('absent', null, 'absent', 'no-manifest');
   let m;
   try { m = parseStrict(manifest_text); checkSchema(m); } catch (e) {
     if (e instanceof Malformed) return stop('refused-malformed', e.reason, 'malformed', 'malformed');
     throw e;
   }
-  if (intVal(m.v) !== 1) return stop('not-checked', 'unsupported-version', 'unchecked', 'unsupported-version');
+  if (intVal(m.v) !== 1) return unsupported('unsupported-version');
 
   const { origin, host } = originOf(request.resource);
   if (m.origin !== origin) return stop('refused-origin', 'origin-mismatch', 'malformed', 'origin-not-verified');
@@ -176,7 +181,7 @@ function verifyManifest({ request, manifest_text, dns, client }) {
   const suffix = `._x402key.${host}`;
   if (!kid.endsWith(suffix) || !/^[a-z0-9-]{1,63}$/.test(kid.slice(0, -suffix.length))) return stop('refused-origin', 'kid-outside-origin', 'malformed', 'origin-not-verified');
 
-  if (!SUPPORTED_ALGS.has(m.alg)) return stop('not-checked', 'unsupported-alg', 'unchecked', 'unsupported-alg');
+  if (!SUPPORTED_ALGS.has(m.alg)) return unsupported('unsupported-alg');
   const recs = (dns[kid] ?? []).map(parseKeyRecord).filter(Boolean);
   let rec;
   if (recs.length !== 1) {

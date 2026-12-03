@@ -6,7 +6,7 @@ The proposal text is in [`PROPOSAL.md`](PROPOSAL.md).
 
 ## What the vectors cover
 
-There are 39 cases (v1.2.0, `schema_version: 2`). Each one gives the manifest body, the DNS records, the client state and the expected result.
+There are 41 cases (v1.3.0, `schema_version: 2`). Each one gives the manifest body, the DNS records, the client state and the expected result.
 
 ### Two fields, not one
 
@@ -52,6 +52,7 @@ Start from `input.client` and run each step in order. After a step whose `rollba
   - `rollback-v5-cold-no-floor`: a cold client gets the listed, restored v5 manifest, and the key record at `kid` is gone. Expected: `not-checked` / `no-key-record` on both fields. A missing record is not `min=0`, and `not-checked-cold-floor` is only reachable after the signature verified.
   - `rollback-v5-warm-no-floor`: the same strip against a client that has seen v7. Also `not-checked` / `no-key-record`. The unauthenticated `sequence` isn't used to refuse it, and the `payTo` is never reported as verified.
 - **A stripped record next to a valid #4524 proof** (`stripped-record-with-valid-4524-proof`): the key record is deleted, and a valid #4524 proof lists the same `payTo`. Expected: `binding: verified` (from #4524), `rollback: not-checked` (`no-key-record`), never refused.
+- **An unsupported `alg` or `v` next to a valid #4524 proof** (`unknown-alg-with-valid-4524-proof`, `unknown-version-with-valid-4524-proof`): the inputs of `unknown-alg` and `unknown-version`, plus a valid #4524 proof for the same `payTo`. Expected: `binding: verified` (from #4524), `rollback: not-checked` (`unsupported-alg` or `unsupported-version`), never refused. These close [`AMBIGUEDADES.md`](verificador/rust/AMBIGUEDADES.md) C3: before them, a verifier that accused on these paths whenever it had a #4524 result still passed every vector.
 - **The cold-to-warm transition** (`rollback-cold-then-warm`, three steps): a cold client accepts v7 as `not-checked-cold-floor` and records `highest_seen = 7`. A restored v5, with the DNS `min` lowered to 5, is then `refused-rollback` (`below-highest-seen`). Fetching v7 again gives `verified [warm]`.
 - **Signature, origin and key binding**, for both Ed25519 and ML-DSA-65 (deterministic mode).
 - **`complete=true` exclusion** versus `complete=false` not-listed.
@@ -74,35 +75,38 @@ Expected output (full run in [`verificador/resultados.txt`](verificador/resultad
 
 ```
 deterministic: identical
-node: 39/39 vectors reproduce the expected outcome
-python: 39/39 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-rust: 39/39 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+node: 41/41 vectors reproduce the expected outcome
+python: 41/41 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+rust: 41/41 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 ...
 sabotage collapse-rollback caught by the vectors (node fails: 4 cases, ...)
 sabotage missing-key-as-min0 caught by the vectors (node fails: 4 cases, ...)
 sabotage unverified-record-accuses caught by the vectors (node fails: 4 cases, ...)
-(same three lines for python and rust)
+sabotage unsupported-accuses caught by the vectors (node fails: 2 cases, ...)
+(same four lines for python and rust)
 collapse-rollback: identical (...)
 missing-key-as-min0: identical (...)
 unverified-record-accuses: identical (...)
-all checks passed: all three verifiers reproduce every vector, and all three sabotages are caught
+unsupported-accuses: identical (...)
+all checks passed: all three verifiers reproduce every vector, and all four sabotages are caught
 ```
 
 ### Negative self-test
 
-The runner also proves the vectors catch three shortcuts. Each verifier has a sabotage mode, set with `X402_SABOTAGE` and never meant for real use:
+The runner also proves the vectors catch four shortcuts. Each verifier has a sabotage mode, set with `X402_SABOTAGE` and never meant for real use:
 
 | Mode | The shortcut | Cases it must fail |
 |---|---|---|
 | `collapse-rollback` | Flattens `rollback` into `binding`: a cold, DNS-only floor is reported as `verified` with rollback `checked` | `valid-v7-cold-dns-floor`, `rollback-v5-cold-min-lowered`, `complete-absent-excluded-cold`, `rollback-cold-then-warm` (step 1) |
 | `missing-key-as-min0` | Treats a missing key record as `min=0` and keeps going to step 10 | `rollback-v5-cold-no-floor` (gives `not-checked-cold-floor`), `rollback-v5-warm-no-floor` (gives `refused-rollback`), `no-key-record` (gives `verified`), `stripped-record-with-valid-4524-proof` |
 | `unverified-record-accuses` | Counts a key record it couldn't verify against the `payTo` (`refused`) | `stripped-record-with-valid-4524-proof` (also fails `no-key-record` and the two `*-no-floor` cases) |
+| `unsupported-accuses` | On an unsupported `v` or `alg`, overrides the client's #4524 result and counts the manifest against the `payTo` (`refused`). Without a #4524 result it behaves normally, so `unknown-alg` and `unknown-version` alone can't catch it | `unknown-alg-with-valid-4524-proof`, `unknown-version-with-valid-4524-proof` (exactly these two) |
 
 The runner fails if a sabotaged verifier passes, if it doesn't fail every listed case, or if the three verifiers don't fail exactly the same set of cases under a mode.
 
 ### The Rust verifier: is the text enough?
 
-[`verificador/rust`](verificador/rust) is a third verifier, written from the text of [`PROPOSAL.md`](PROPOSAL.md) before reading the other two. It has its own strict JSON parser and JCS, uses `ed25519-dalek` 2.2.0 (`verify_strict`) and `fips204` 0.4.6 for ML-DSA-65, and pins every dependency in `Cargo.lock`. It reproduces 39/39, and under each sabotage (`--sabotage=<mode>` or `X402_SABOTAGE`) it fails exactly the same 4 cases as Node and Python.
+[`verificador/rust`](verificador/rust) is a third verifier, written from the text of [`PROPOSAL.md`](PROPOSAL.md) before reading the other two. It has its own strict JSON parser and JCS, uses `ed25519-dalek` 2.2.0 (`verify_strict`) and `fips204` 0.4.6 for ML-DSA-65, and pins every dependency in `Cargo.lock`. It reproduces 41/41, and under each sabotage (`--sabotage=<mode>` or `X402_SABOTAGE`) it fails exactly the same cases as Node and Python (4 for each of the first three modes, 2 for `unsupported-accuses`).
 
 So the text is enough for these vectors. It still leaves some choices open that the vectors don't reach, where two conforming verifiers can disagree (for example fractional seconds in `issued_at`, the 64 KB limit, how `asset` is compared, and the key record grammar). They are listed in [`verificador/rust/AMBIGUEDADES.md`](verificador/rust/AMBIGUEDADES.md).
 

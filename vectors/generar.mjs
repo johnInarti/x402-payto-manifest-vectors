@@ -259,11 +259,31 @@ vectors.push({
   expected: { ...exp(['not-checked', 'no-key-record']), binding: 'verified' },
 });
 
+// --- AMBIGUEDADES.md C3: the same hand-off on the other two unverifiable paths. An unsupported alg (step 5) or v
+// (step 3) is not-checked like a missing record, so it never counts against the payTo and binding is #4524's result.
+// The inputs are those of unknown-alg and unknown-version plus a valid #4524 proof for the same payTo. The v=2 body
+// keeps the v1 schema (C1, a v2 that drops v1 fields, is a separate question).
+const C3 = 'AMBIGUEDADES.md C3; ids from x402-foundation/x402#4564';
+vectors.push({
+  id: 'unknown-alg-with-valid-4524-proof',
+  description: 'alg the client does not implement (step 5), and a valid #4524 DNS proof lists the same payTo. An unsupported alg is an unverifiable key record: rollback not-checked (unsupported-alg), never refused, and binding follows #4524 (verified).',
+  credit: C3,
+  input: { request: req(ADDR_CURRENT), manifest_text: text({ ...m7, alg: 'Falcon-512' }), dns: { [KID_A]: ['v=x402key1; alg=Falcon-512; h=sha256:' + '00'.repeat(32) + '; use=payto; min=7'], [`_x402-payto.${HOST}`]: [proof4524(ADDR_CURRENT)] }, client: warm(7), payout_proof_4524: 'verified' },
+  expected: { ...exp(['not-checked', 'unsupported-alg']), binding: 'verified' },
+});
+vectors.push({
+  id: 'unknown-version-with-valid-4524-proof',
+  description: 'v=2, a format this client does not know (step 3), and a valid #4524 DNS proof lists the same payTo. An unsupported version is an unverifiable key record: rollback not-checked (unsupported-version), never refused, and binding follows #4524 (verified).',
+  credit: C3,
+  input: { request: req(ADDR_CURRENT), manifest_text: text({ ...m7, v: 2 }), dns: { ...dnsA(7), [`_x402-payto.${HOST}`]: [proof4524(ADDR_CURRENT)] }, client: warm(7), payout_proof_4524: 'verified' },
+  expected: { ...exp(['not-checked', 'unsupported-version']), binding: 'verified' },
+});
+
 const out = {
   name: 'x402 signed payout manifest: test vectors',
   version: 1,
   schema_version: 2,
-  release: '1.2.0',
+  release: '1.3.0',
   generated_by: 'research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)',
   signing_input: 'UTF-8("x402-payto-manifest:v1\\n") || JCS(manifest without "sig")',
   notes: [

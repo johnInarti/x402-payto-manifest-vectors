@@ -228,6 +228,8 @@ def verify_sig(alg, pub, msg, sig):
 #   collapse-rollback    flattens rollback into binding: a cold, DNS-only floor is reported as verified / checked
 #   missing-key-as-min0  treats a missing key record as "min=0": skips the signature and keeps walking to step 10
 #   unverified-record-accuses  counts a key record it could not verify against the payTo (refused)
+#   unsupported-accuses  on an unsupported v or alg, overrides the client's #4524 result and counts the manifest
+#                        against the payTo (refused); without a #4524 result it behaves normally
 SABOTAGE = os.environ.get("X402_SABOTAGE", "")
 FIELDS = ("outcome", "reason", "freshness", "binding", "rollback", "rollback_reason")
 
@@ -248,6 +250,12 @@ def verify_manifest(inp):
         return {"outcome": outcome, "reason": reason, "freshness": None, "binding": binding,
                 "rollback": "not-checked", "rollback_reason": rollback_reason}
 
+    def unsupported(reason):
+        if SABOTAGE == "unsupported-accuses" and inp.get("payout_proof_4524") is not None:
+            return {"outcome": "refused-rollback", "reason": reason, "freshness": None,
+                    "binding": "mismatch", "rollback": "refused", "rollback_reason": reason}
+        return stop("not-checked", reason, "unchecked", reason)
+
     req, text, dns, client = inp["request"], inp["manifest_text"], inp["dns"], inp["client"]
     if text is None:
         return stop("absent", None, "absent", "no-manifest")
@@ -257,7 +265,7 @@ def verify_manifest(inp):
     except Malformed as e:
         return stop("refused-malformed", e.reason, "malformed", "malformed")
     if m["v"] != 1:
-        return stop("not-checked", "unsupported-version", "unchecked", "unsupported-version")
+        return unsupported("unsupported-version")
 
     origin, host = origin_of(req["resource"])
     if m["origin"] != origin:
@@ -268,7 +276,7 @@ def verify_manifest(inp):
         return stop("refused-origin", "kid-outside-origin", "malformed", "origin-not-verified")
 
     if m["alg"] not in SUPPORTED_ALGS:
-        return stop("not-checked", "unsupported-alg", "unchecked", "unsupported-alg")
+        return unsupported("unsupported-alg")
     recs = [x for x in (parse_key_record(s) for s in dns.get(kid, [])) if x]
     if len(recs) != 1:
         # Step 6: no valid key record means nothing can be verified. It is NOT a record with min=0.
