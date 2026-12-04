@@ -1,5 +1,39 @@
 # Changelog
 
+## v1.4.0 (unreleased)
+
+The decisions published in [x402-foundation/x402#4564 (comment 7405148434)](https://github.com/x402-foundation/x402/issues/4564#issuecomment-7405148434) on the open items of `AMBIGUEDADES.md`, plus the new D1. Not tagged yet: objections are welcome there first.
+
+### Changed (rules in `PROPOSAL.md`)
+
+- **D1, new section "Combining with #4524".** (1) A #4524 `mismatch` is never lifted; (2) only `refused-rollback` and `excluded` add a mismatch; (3) `verified` and `not-checked-cold-floor` give `verified`; (4) everything else passes the #4524 result through, or keeps the table's `binding` without one. New outcome `binding-mismatch` when rule 1 overrides a manifest that verified: SHOULD NOT pay without confirmation, rollback `checked` or `not-checked-cold-floor`, `highest_seen` still updated. In v1.3.0 only `not-checked` took the #4524 result, so a web-server-only attacker serving `{` turned a #4524 `mismatch` into `malformed`.
+- **C1, version before schema.** Step 2 checks size, strict JSON and an integer `v`; step 3 gives `not-checked` for any `v` ≠ 1 without reading anything else; only then the v1 schema applies.
+- **C2.** No `witnessed` freshness. A witness checkpoint is one source of `pinned_floor`; an optional, informative `floor_source` never changes the result.
+- **C4, selector grammar.** `[a-z0-9_-]{1,63}` after ASCII lowercasing, no trailing dot, whole-string match.
+- **B4/B3.** Step 7 is ordered `alg-mismatch`, `key-hash-mismatch` (also an `h=` without `pub` or not `sha256:`), `bad-key` (new reason: a `k=` that doesn't decode as base64url to 32 bytes for Ed25519 or 1,952 for ML-DSA-65), `bad-signature`.
+- **A1.** `issued_at` takes an optional fraction of 1 to 9 ASCII digits and must be a real calendar date. **A2.** Every number is an integer in 0..2^53−1, written without a sign. **A3.** At most 65,536 bytes; a larger body is `refused-malformed` with the new reason `too-large`, before parsing. **A6.** An ABNF for the key record: tag names case-insensitive, a repeated tag invalidates the record, `v=` anywhere, "exactly one" counts valid records only.
+- Every pattern is a whole-string ASCII match. The reason codes of the refusals are now listed in the outcomes table.
+
+### Fixed (verifiers)
+
+- Python: every regex now uses `re.fullmatch` with `re.ASCII`. With `re.match` and `$`, v1.3.0 accepted a selector `s1\n`, an `issued_at` ending in a newline and a `network` ending in a newline.
+- Node and Python: ASCII lowercasing of `kid` (v1.3.0 used Unicode lowercasing, which turns KELVIN SIGN into `k`); the underscore in selectors; the size limit; the record grammar (a repeated tag kept the last value); `min` limited to 2^53−1.
+- Rust: negative numbers in unknown members; any fraction length and impossible dates in `issued_at`; selectors with control characters or over 63 characters; case-sensitive tag names and `v=` required first; `h=` checked at step 6 instead of step 7; `too-large` instead of `schema`.
+
+### Added
+
+- 36 vectors, cases 42 to 77: D1 (7), C1 (7), C4 (5), B4/B3 (5), A1 (3), A2 (1), A3 (2), A6 (5) and `network-trailing-newline`. The ids are listed in `README.md`.
+- Sabotage `manifest-overrides-4524` (the v1.3.0 combining rule) in all three verifiers. It fails the six D1 vectors that change under the new rule (all but `excluded-with-valid-4524-proof`) and `k-not-base64url-with-valid-4524-proof`, which relies on rule 4 too: seven cases.
+- Sabotage `schema-before-version` (the v1.3.0 order): fails exactly `v2-renamed-fields`, `v2-renamed-fields-with-valid-4524-proof` and `v2-minimal`.
+- `verificador/correr.sh` now requires every sabotage to fail **exactly** its listed cases, not just at least those, and the same set in all three verifiers.
+
+### Results
+
+- 77 vectors; cases 1 to 41 byte-identical to v1.3.0 (no decision changes any of them).
+- Node: 77/77. Python: 77/77. Rust: 77/77.
+- Sabotage sets, identical in all three verifiers: `collapse-rollback` 4, `missing-key-as-min0` 6 and `unverified-record-accuses` 6 (each adds `record-duplicate-tag` and `record-two-valid`), `unsupported-accuses` 3 (adds `v2-renamed-fields-with-valid-4524-proof`), `manifest-overrides-4524` 7, `schema-before-version` 3.
+- Before the fixes, the v1.3.0 verifiers reproduced 59/77 (Node), 56/77 (Python) and 56/77 (Rust).
+
 ## v1.3.0 (2026-12-04)
 
 ### Added

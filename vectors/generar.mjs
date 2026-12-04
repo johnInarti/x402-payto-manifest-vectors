@@ -279,11 +279,163 @@ vectors.push({
   expected: { ...exp(['not-checked', 'unsupported-version']), binding: 'verified' },
 });
 
+// ================================================================================================
+// v1.4.0: decisions on AMBIGUEDADES.md and the new D1, published in x402-foundation/x402#4564
+// (comment 7405148434). Cases 1 to 41 above are unchanged; everything below is appended.
+// ================================================================================================
+const DECIDED = (item) => `AMBIGUEDADES.md ${item}; decided in x402-foundation/x402#4564`;
+const sha512 = (b) => createHash('sha512').update(b).digest();
+// Sign an arbitrary body (for documents manifest() can't build: v2 shapes, missing members).
+const signBody = (key, body) => ({ ...body, sig: b64u(sign(key, Buffer.from(DOMAIN_SEP + jcs(body), 'utf8'))) });
+const bodyOf = (m) => { const { sig, ...b } = m; return b; };
+
+// --- D1, "Combining with #4524". The manifest result M is combined with the client's #4524 result P:
+//   1. a #4524 mismatch is never lifted;
+//   2. only refused-rollback and excluded add a mismatch;
+//   3. verified and not-checked-cold-floor give verified;
+//   4. everything else passes P through (the binding column of the table when there is no P).
+// When rule 1 overrides a manifest that verified, the outcome is binding-mismatch: rollback stays checked or
+// not-checked-cold-floor, and highest_seen is still updated. This is the generator's statement of the rule.
+function combine4524(e, p) {
+  if (p === 'mismatch') {
+    return (e.outcome === 'verified' || e.outcome === 'not-checked-cold-floor')
+      ? { ...e, outcome: 'binding-mismatch', binding: 'mismatch' } : { ...e, binding: 'mismatch' };
+  }
+  if (['refused-rollback', 'excluded', 'verified', 'not-checked-cold-floor'].includes(e.outcome)) return e;
+  return p == null ? e : { ...e, binding: p };
+}
+// The #4524 record is in dns for context only: for `verified` it lists the payTo, for `mismatch` another address.
+function with4524(input, p) {
+  const listed = p === 'verified' ? input.request.payTo : (input.request.payTo === ADDR_CURRENT ? ADDR_RETIRED : ADDR_CURRENT);
+  return { ...input, dns: { ...input.dns, [`_x402-payto.${HOST}`]: [proof4524(listed)] }, payout_proof_4524: p };
+}
+const byId = Object.fromEntries(vectors.map((v) => [v.id, v]));
+const D1 = 'D1, found and decided in x402-foundation/x402#4564';
+function addD1(id, description, from, p) {
+  const src = byId[from];
+  vectors.push({ id, description, credit: D1, input: with4524(src.input, p), expected: combine4524(src.expected, p) });
+}
+addD1('malformed-with-4524-mismatch', 'A web-server-only attacker serves "{" at the manifest path while #4524 reports mismatch. refused-malformed decides as if absent, so the #4524 mismatch stands: binding mismatch, never malformed (rule 1).',
+  'not-json', 'mismatch');
+vectors[vectors.length - 1].input.manifest_text = '{';
+addD1('bad-signature-with-4524-mismatch', 'Tampered manifest (bad signature) while #4524 reports mismatch. The refused manifest does not lift the #4524 mismatch: binding mismatch (rule 1).',
+  'tampered-entry', 'mismatch');
+addD1('origin-mismatch-with-4524-mismatch', 'Manifest for another origin while #4524 reports mismatch: binding mismatch (rule 1).',
+  'origin-mismatch', 'mismatch');
+addD1('not-listed-with-4524-mismatch', 'Valid complete=false manifest that does not list the payTo, while #4524 reports mismatch: not-listed adds nothing, binding mismatch (rule 1).',
+  'incomplete-absent-not-listed', 'mismatch');
+addD1('verified-with-4524-mismatch', 'Valid v7 that lists the payTo to a warm client, while #4524 reports mismatch (for example an address #4524 still holds). Rule 1 overrides the verified manifest: outcome binding-mismatch, binding mismatch, rollback checked, and highest_seen is updated.',
+  'valid-v7-warm', 'mismatch');
+addD1('bad-signature-with-valid-4524-proof', 'Tampered manifest (bad signature) next to a valid #4524 proof for the same payTo. refused-signature decides as if absent: binding passes #4524 through (verified), rollback not-checked (rule 4).',
+  'tampered-entry', 'verified');
+addD1('excluded-with-valid-4524-proof', 'Valid complete=true manifest that does not list the payTo, next to a #4524 proof that verifies it. A verified record that excludes is positive evidence: binding mismatch (rule 2).',
+  'complete-absent-excluded', 'verified');
+
+// --- C1: version before schema. Step 2 checks strict JSON and an integer v; step 3 gives not-checked for any v other
+// than 1 without reading anything else; only then the v1 schema applies.
+const C1 = DECIDED('C1');
+const m7body = bodyOf(m7);
+const v2renamed = (() => { const { entries, ...b } = m7body; return signBody(A, { ...b, v: 2, payees: entries }); })();
+add('v2-renamed-fields', 'v=2 document that renames "entries" to "payees" (a future format). Version is checked before the v1 schema: not-checked (unsupported-version), never refused-malformed.',
+  { request: req(ADDR_CURRENT), manifest_text: text(v2renamed), dns: dnsA(7), client: warm(7) }, ['not-checked', 'unsupported-version'], { credit: C1 });
+{
+  const input = with4524({ request: req(ADDR_CURRENT), manifest_text: text(v2renamed), dns: dnsA(7), client: warm(7) }, 'verified');
+  vectors.push({ id: 'v2-renamed-fields-with-valid-4524-proof', description: 'The same v=2 document next to a valid #4524 proof for the payTo: not-checked, so binding is the #4524 result (verified).',
+    credit: C1, input, expected: combine4524(exp(['not-checked', 'unsupported-version']), 'verified') });
+}
+add('v2-minimal', 'The body is {"v":2} and nothing else: same result as a 404 under question 1, not-checked (unsupported-version).',
+  { request: req(ADDR_CURRENT), manifest_text: '{"v":2}', dns: dnsA(7), client: warm(7) }, ['not-checked', 'unsupported-version'], { credit: C1 });
+add('v-missing', 'Signed v7 without a "v" member: step 2 needs an integer v, refused-malformed (schema).',
+  { request: req(ADDR_CURRENT), manifest_text: text(signBody(A, (({ v, ...b }) => b)(m7body))), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: C1 });
+add('v-string', 'Signed v7 with "v":"1" (a string): refused-malformed (schema), not not-checked.',
+  { request: req(ADDR_CURRENT), manifest_text: text(signBody(A, { ...m7body, v: '1' })), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: C1 });
+add('v-fraction', 'v7 served with "v":1.0: not an integer token, refused-malformed (schema).',
+  { request: req(ADDR_CURRENT), manifest_text: text(m7).replace('"v":1}', '"v":1.0}'), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: C1 });
+add('v1-missing-entries', 'Signed v=1 document without "entries": the v1 schema applies after the version check, refused-malformed (schema).',
+  { request: req(ADDR_CURRENT), manifest_text: text(signBody(A, (({ entries, ...b }) => b)(m7body))), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: C1 });
+
+// --- C4: the selector is one label of [a-z0-9_-]{1,63} after ASCII lowercasing, no trailing dot, whole-string match.
+const C4 = DECIDED('C4');
+const withKid = (kid, dnsNames, extra = {}) => ({
+  request: req(ADDR_CURRENT), manifest_text: text(manifest({ sequence: 7, entries: v7Entries, kid })),
+  dns: Object.fromEntries(dnsNames.map((n) => [n, [recA(7)]])), client: warm(7), ...extra,
+});
+add('selector-underscore', 'Selector "s_1" (underscore). The grammar is [a-z0-9_-]{1,63}: verified.',
+  withKid(`s_1._x402key.${HOST}`, [`s_1._x402key.${HOST}`]), ['verified', null, 'warm'], { credit: `${C4}; vector proposed by @zambodotdev` });
+add('selector-control-char', 'Selector "s1\\n" (trailing newline). Whole-string match: a regex whose $ matches before a final newline accepts it. refused-origin.',
+  withKid(`s1\n._x402key.${HOST}`, [`s1\n._x402key.${HOST}`]), ['refused-origin', 'kid-outside-origin'], { credit: C4 });
+add('selector-non-ascii', 'Selector "\\u212a1": KELVIN SIGN, which Unicode lowercasing turns into ASCII "k". Lowercasing is ASCII only, so the selector is not in the grammar: refused-origin. The record at "k1" exists, so a Unicode-lowercasing verifier would report verified.',
+  withKid(`K1._x402key.${HOST}`, [`k1._x402key.${HOST}`]), ['refused-origin', 'kid-outside-origin'], { credit: C4 });
+add('selector-64-chars', 'Selector of 64 characters: one DNS label is at most 63. refused-origin.',
+  withKid(`${'a'.repeat(64)}._x402key.${HOST}`, [`${'a'.repeat(64)}._x402key.${HOST}`]), ['refused-origin', 'kid-outside-origin'], { credit: C4 });
+add('kid-trailing-dot', 'kid with a trailing dot (absolute DNS name). Not allowed: refused-origin, even though both names have a record.',
+  withKid(`s1._x402key.${HOST}.`, [`s1._x402key.${HOST}.`, KID_A]), ['refused-origin', 'kid-outside-origin'], { credit: C4 });
+
+// --- B4/B3: undecodable keys are step 7, refused-signature. `bad-key` for a k= that does not decode to the right
+// length (Ed25519 32 bytes, ML-DSA-65 1952); `key-hash-mismatch` for an h= without pub or not sha256.
+const B4 = DECIDED('B4/B3');
+const recAk = (k) => `v=x402key1; alg=Ed25519; k=${k}; use=payto; min=7`;
+const kStd = Buffer.from(A.pub).toString('base64'); // standard base64, padded: not base64url
+add('k-not-base64url', 'k= in standard base64 with "=" padding, outside the base64url alphabet. The record is valid at step 6; the key does not decode at step 7: refused-signature (bad-key).',
+  { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: { [KID_A]: [recAk(kStd)] }, client: warm(7) }, ['refused-signature', 'bad-key'], { credit: B4 });
+add('k-wrong-length', 'k= decodes to 31 bytes; an Ed25519 key is 32: refused-signature (bad-key).',
+  { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: { [KID_A]: [recAk(b64u(A.pub.slice(0, 31)))] }, client: warm(7) }, ['refused-signature', 'bad-key'], { credit: B4 });
+add('h-without-pub', 'ML-DSA-65 key record with h=, manifest signed by that key but without "pub": refused-signature (key-hash-mismatch).',
+  { request: req(ADDR_CURRENT), manifest_text: text(manifest({ sequence: 7, entries: v7Entries, key: C, kid: KID_C })), dns: { [KID_C]: [recC(7)] }, client: warm(7) }, ['refused-signature', 'key-hash-mismatch'], { credit: B4 });
+add('h-not-sha256', 'Key record with h=sha512:<the SHA-512 of the right key>. Only sha256 is defined: refused-signature (key-hash-mismatch), not an invalid record.',
+  { request: req(ADDR_CURRENT), manifest_text: text(m7pq), dns: { [KID_C]: [`v=x402key1; alg=ML-DSA-65; h=sha512:${hex(sha512(C.pub))}; use=payto; min=7`] }, client: warm(7) }, ['refused-signature', 'key-hash-mismatch'], { credit: B4 });
+{
+  const input = with4524({ request: req(ADDR_CURRENT), manifest_text: text(m7), dns: { [KID_A]: [recAk(kStd)] }, client: warm(7) }, 'verified');
+  vectors.push({ id: 'k-not-base64url-with-valid-4524-proof', description: 'k-not-base64url next to a valid #4524 proof for the payTo. refused-signature decides as if absent: binding passes #4524 through (verified).',
+    credit: `${B4}; D1 rule 4`, input, expected: combine4524(exp(['refused-signature', 'bad-key']), 'verified') });
+}
+
+// --- A1: issued_at is RFC 3339 UTC with an optional fraction of 1 to 9 ASCII digits.
+const A1 = DECIDED('A1');
+add('issued-at-fraction', 'Signed v7 with issued_at "2026-11-17T00:00:00.5Z" (a fraction, as Date.toISOString() emits): verified.',
+  { request: req(ADDR_CURRENT), manifest_text: text(manifest({ sequence: 7, entries: v7Entries, issued_at: '2026-11-17T00:00:00.5Z' })), dns: dnsA(7), client: warm(7) }, ['verified', null, 'warm'], { credit: A1 });
+add('issued-at-trailing-newline', 'Signed v7 with issued_at "2026-11-17T00:00:00Z\\n". Whole-string match: refused-malformed (schema).',
+  { request: req(ADDR_CURRENT), manifest_text: text(manifest({ sequence: 7, entries: v7Entries, issued_at: '2026-11-17T00:00:00Z\n' })), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: A1 });
+add('issued-at-invalid-date', 'Signed v7 with issued_at "2026-02-30T00:00:00Z": not a date. refused-malformed (schema).',
+  { request: req(ADDR_CURRENT), manifest_text: text(manifest({ sequence: 7, entries: v7Entries, issued_at: '2026-02-30T00:00:00Z' })), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: A1 });
+
+// --- A2: every number in the document is an integer in 0..2^53-1, unknown members included.
+add('unknown-member-negative', 'Signed v7 with an unknown member "x":-1. Every number is an integer in 0..2^53-1: refused-malformed (schema).',
+  { request: req(ADDR_CURRENT), manifest_text: text(manifest({ sequence: 7, entries: v7Entries, extra: { x: -1 } })), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: DECIDED('A2') });
+
+// --- A3: at most 65,536 bytes; a larger body is refused-malformed (too-large) before parsing.
+const A3 = DECIDED('A3');
+const padTo = (s, n) => s + ' '.repeat(n - Buffer.byteLength(s, 'utf8'));
+add('body-65536-bytes', 'Valid v7 padded with trailing whitespace to exactly 65,536 bytes: at the limit, verified.',
+  { request: req(ADDR_CURRENT), manifest_text: padTo(text(m7), 65536), dns: dnsA(7), client: warm(7) }, ['verified', null, 'warm'], { credit: A3 });
+add('body-65537-bytes', 'The same body with one more space, 65,537 bytes: refused-malformed (too-large), before parsing.',
+  { request: req(ADDR_CURRENT), manifest_text: padTo(text(m7), 65537), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'too-large'], { credit: A3 });
+
+// --- A6: the key record grammar. Tag names are case-insensitive, a repeated tag invalidates the record, v= may be
+// anywhere, and "exactly one" counts valid records only.
+const A6 = DECIDED('A6');
+const rec7 = recA(7);
+const withRecs = (recs) => ({ request: req(ADDR_CURRENT), manifest_text: text(m7), dns: { [KID_A]: recs }, client: warm(7) });
+add('record-tag-uppercase', 'Key record with "ALG=" instead of "alg=". Tag names are case-insensitive: verified.',
+  withRecs([rec7.replace('alg=', 'ALG=')]), ['verified', null, 'warm'], { credit: A6 });
+add('record-v-not-first', 'Key record with v=x402key1 as the last tag. v= may appear anywhere: verified.',
+  withRecs([rec7.replace('v=x402key1; ', '') + '; v=x402key1']), ['verified', null, 'warm'], { credit: A6 });
+add('record-duplicate-tag', 'Key record with "min" twice (min=7 and min=1). A repeated tag invalidates the record, so there is no valid record: not-checked (no-key-record).',
+  withRecs([rec7 + '; min=1']), ['not-checked', 'no-key-record'], { credit: A6 });
+add('record-two-valid', 'Two valid x402key1 records at kid (min=7 and min=6): not exactly one, not-checked (no-key-record).',
+  withRecs([rec7, recA(6)]), ['not-checked', 'no-key-record'], { credit: A6 });
+add('record-valid-plus-broken', 'One valid record and one x402key1 record with neither k= nor h=. "Exactly one" counts valid records: verified.',
+  withRecs([rec7, 'v=x402key1; alg=Ed25519']), ['verified', null, 'warm'], { credit: A6 });
+
+// --- found while measuring C4: the same whole-string rule for every pattern in the schema.
+add('network-trailing-newline', 'Signed v7 whose entries carry network "eip155:8453\\n". CAIP-2 is a whole-string match: refused-malformed (schema).',
+  { request: req(ADDR_CURRENT), manifest_text: text(manifest({ sequence: 7, entries: v7Entries.map((e) => ({ ...e, network: e.network + '\n' })) })), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: 'found while measuring C4 for x402-foundation/x402#4564 (Python reference verifier bug)' });
+
 const out = {
   name: 'x402 signed payout manifest: test vectors',
   version: 1,
   schema_version: 2,
-  release: '1.3.0',
+  release: '1.4.0',
   generated_by: 'research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)',
   signing_input: 'UTF-8("x402-payto-manifest:v1\\n") || JCS(manifest without "sig")',
   notes: [
@@ -297,6 +449,8 @@ const out = {
     'A vector whose input has `steps` runs each step in order from input.client, carrying client state: highest_seen = max(highest_seen, sequence) after a step whose rollback is checked or not-checked-cold-floor. expected.steps[i] holds each step result plus client_after; the top-level expected fields repeat the last step.',
     'input.payout_proof_4524 (optional) is the #4524 outcome the client obtained for the plain payout proof. When the manifest outcome is not-checked (no valid key record, unsupported alg or version), the manifest adds nothing and binding is that #4524 outcome; without the field it is unchecked. Never refused: an unverifiable record does not count against the payTo (open question 1, resolved in x402-foundation/x402#4564).',
     'rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564.',
+    'v1.4.0, combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add a mismatch; (3) verified and not-checked-cold-floor give verified; (4) every other outcome passes input.payout_proof_4524 through, or the binding of the outcomes table when there is none. When rule 1 overrides a manifest that verified, the outcome is binding-mismatch (rollback checked or not-checked-cold-floor; highest_seen is still updated).',
+    'v1.4.0: step 2 is strict JSON, at most 65,536 bytes (larger is refused-malformed, reason too-large, before parsing) and an integer v; step 3 (v other than 1: not-checked) runs before the v1 schema. Key records follow the ABNF in PROPOSAL.md. A k= that does not decode to the key length is refused-signature (bad-key). Cases 1 to 41 are byte-identical to v1.3.0.',
   ],
   keys: [A, B, C, D].map((k) => ({ name: k.name, alg: k.alg, seed_label: label(k.name), seed_hex: k.seed_hex, public_key_b64url: b64u(k.pub), public_key_sha256: hex(sha(k.pub)) })),
   vectors,

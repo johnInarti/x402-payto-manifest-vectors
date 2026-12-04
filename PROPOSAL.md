@@ -10,7 +10,7 @@ It does not close the gap for every client, and the outcomes below say so. @zamb
 
 ## Wire format
 
-Served at `https://<host>/.well-known/x402-payto-manifest.json` (next to #4524's `x402-payto.json`), from the exact host of the paid resource, no redirects, at most 64 KB.
+Served at `https://<host>/.well-known/x402-payto-manifest.json` (next to #4524's `x402-payto.json`), from the exact host of the paid resource, no redirects, at most 65,536 bytes.
 
 ```json
 {
@@ -31,18 +31,18 @@ Served at `https://<host>/.well-known/x402-payto-manifest.json` (next to #4524's
 
 | Field | Meaning |
 |---|---|
-| `v` | `1`. Any other value: `not-checked`. |
+| `v` | Integer. `1` for this format. Any other integer: `not-checked`, decided before the rest of the schema is read (step 3). |
 | `origin` | Scheme, host and port of the resource, lowercase, default port omitted. |
 | `sequence` | Integer, 0 to 2^53−1. Strictly increases with every re-signing; it carries across key rotations. |
-| `issued_at` | RFC 3339 UTC. Reported, never used for freshness (same rule as #4524 on age). |
+| `issued_at` | RFC 3339 `date-time` in UTC: `YYYY-MM-DDTHH:MM:SS[.F]Z`, where `F` is 1 to 9 digits, every digit ASCII `0`–`9`, the date is a real calendar date, the time is 00–23, 00–59, 00–60, and `T` and `Z` are uppercase. The whole string must match (no trailing newline). Reported, never used for freshness (same rule as #4524 on age). |
 | `complete` | `true` means: these are all payout addresses for this origin on the networks listed. Only `true` can produce `excluded`. |
 | `entries` | 1 to 256. `network` is CAIP-2; `address` is compared in full; optional `asset` is CAIP-19; optional `wallet_sig` is the #4524 signed message, reported as #4524's signature status, never deciding the outcome. |
 | `alg` | `Ed25519` or `ML-DSA-65`. |
-| `kid` | `<selector>._x402key.<host>`, where `<host>` is the resource host. |
+| `kid` | `<selector>._x402key.<host>`, where `<host>` is the resource host. After ASCII lowercasing (only `A`–`Z` change; never Unicode case folding), `<selector>` must match `[a-z0-9_-]{1,63}` as a whole string. No trailing dot. |
 | `pub` | Optional; required when the key record carries `h=` instead of `k=`. |
 | `sig` | Signature over `UTF-8("x402-payto-manifest:v1\n") ‖ JCS(manifest without "sig")`. JCS is RFC 8785. ML-DSA-65 uses an empty context. |
 
-Every number in the document must be an integer token: no fraction, no exponent. `7.0` is the integer 7 to a JavaScript parser and a float to Python's parser, so the format refuses it. Duplicate member names and lone surrogates are refused. Unknown members are ignored but still covered by the signature. The signature is over the JCS form, not over the served bytes, so a CDN that re-serializes the file doesn't break it.
+Every number in the document, unknown members included, must be an integer in 0 to 2^53−1, written without a sign, a fraction or an exponent (so `-1`, `-0`, `7.0` and `7e0` are all refused). `7.0` is the integer 7 to a JavaScript parser and a float to Python's parser, so the format refuses it. Duplicate member names and lone surrogates are refused. Unknown members are ignored but still covered by the signature. The signature is over the JCS form, not over the served bytes, so a CDN that re-serializes the file doesn't break it.
 
 ## Key discovery
 
@@ -53,26 +53,67 @@ s1._x402key.api.example.com. TXT "v=x402key1; alg=Ed25519; k=<base64url key>; us
 pq1._x402key.api.example.com. TXT "v=x402key1; alg=ML-DSA-65; h=sha256:<hex>; use=payto; min=7"
 ```
 
-`k=` carries the key itself. An Ed25519 key is 43 characters. An ML-DSA-65 key is 1,952 bytes, so it uses `h=`: the SHA-256 of the key goes in DNS and the key goes in `pub`. If `use` is present, it must include `payto`. `min` is optional. Rotating an address means re-signing with a higher `sequence`, and the DNS record doesn't change. A retired address needs no deny-list, because every manifest that lists it has a lower sequence.
+The record grammar is the DKIM tag list (RFC 6376 §3.2), restricted to printable ASCII:
+
+```abnf
+key-record = tag-spec *( ";" tag-spec ) [ ";" *WSP ]
+tag-spec   = *WSP tag-name *WSP "=" *WSP tag-value *WSP
+tag-name   = ALPHA *( ALPHA / DIGIT / "_" )
+tag-value  = [ tval *( 1*WSP tval ) ]
+tval       = 1*( %x21-3A / %x3C-7E )        ; printable ASCII except ";"
+```
+
+- Tag names are case-insensitive (`ALG=` is `alg=`), as in #4524. Values are case-sensitive.
+- A tag that appears twice, in any case, makes the record invalid.
+- `v=x402key1` is required and may appear anywhere in the list. `alg` is required and non-empty. Exactly one of `k` and `h` is required. Unknown tags are ignored.
+- `use`, if present, is a comma-separated list (each item trimmed of WSP) that must include `payto`.
+- `min`, if present, is a decimal integer in 0 to 2^53−1 without leading zeros.
+- The `k` and `h` values are not decoded here. A value that doesn't decode is a step 7 failure, not an invalid record.
+- "Exactly one valid record" counts the TXT strings at `kid` that are valid records under these rules. Strings that aren't valid records are ignored, so one valid record next to a broken one is used. Two valid records give `no-key-record`.
+
+`k=` carries the key itself, in base64url without padding. An Ed25519 key is 43 characters. An ML-DSA-65 key is 1,952 bytes, so it uses `h=`: the SHA-256 of the key goes in DNS and the key goes in `pub`. If `use` is present, it must include `payto`. `min` is optional. Rotating an address means re-signing with a higher `sequence`, and the DNS record doesn't change. A retired address needs no deny-list, because every manifest that lists it has a lower sequence.
 
 ## Client verification
 
 Inputs: the 402's `payTo`, `network` and `asset`; the resource URL; the manifest body; DNS; and the client's state, which is `highest_seen` (the highest sequence this client has verified for the origin) and an optional `pinned_floor` that comes from somewhere other than the origin.
 
 1. No manifest: `absent`.
-2. Strict parse (RFC 8259 + I-JSON, duplicates refused) and the schema above: otherwise `refused-malformed`.
-3. If `v` ≠ 1: `not-checked`.
-4. If `origin` ≠ the resource origin, or `kid` is not under `_x402key.<resource host>`: `refused-origin`.
+2. A body over 65,536 bytes is `refused-malformed` (reason `too-large`), decided before parsing. Then a strict parse (RFC 8259 + I-JSON, duplicates refused), and the body must be an object whose `v` is an integer: otherwise `refused-malformed`.
+3. If `v` ≠ 1: `not-checked`, without reading anything else. Only now does the v1 schema above apply: otherwise `refused-malformed` (reason `schema`). A `{"v":2}` body gets the same result as a 404 under [Unverifiable key records](#unverifiable-key-records), so a future version can change any other member.
+4. If `origin` ≠ the resource origin, or `kid` is not `<selector>._x402key.<resource host>` with a selector in the grammar above: `refused-origin`.
 5. If `alg` is unsupported: `not-checked`.
 6. Resolve TXT at `kid`. If there isn't exactly one valid `x402key1` record: `not-checked` (reason `no-key-record`). Stop here. A missing or invalid record is **not** a record with `min=0`: with no key, no signature has been verified, so the verifier MUST NOT continue to steps 8 to 10 and MUST NOT report `not-checked-cold-floor`. The manifest's own `sequence` is unauthenticated at this point, so it is not compared with `highest_seen` either: a warm client also gets `not-checked`, not `refused-rollback`, and the `payTo` is never reported as verified.
-7. Record `alg` ≠ manifest `alg`, `h=` ≠ SHA-256(`pub`), or the signature fails: `refused-signature`.
+7. `refused-signature`, checked in this order: record `alg` ≠ manifest `alg` (reason `alg-mismatch`); with `h=`, a value that isn't `sha256:` followed by the hex SHA-256 of the decoded `pub`, including a missing or undecodable `pub` (`key-hash-mismatch`); a key that doesn't decode as base64url to the key length of `alg`, 32 bytes for Ed25519 and 1,952 for ML-DSA-65 (`bad-key`); the signature fails (`bad-signature`). No verifier reports a bad signature it never checked.
 8. If `sequence` < `highest_seen`, or < `pinned_floor`, or < DNS `min`: `refused-rollback`, checked in that order.
 9. Freshness: `warm` if the client has a `highest_seen`, `pinned` if it has an independent floor, otherwise `dns-only`.
 10. Look for `payTo` among the entries for `network`. For `eip155`, compare all 40 hex digits, case-insensitively. Other namespaces compare exact bytes. If the entry has `asset`, it must equal the 402's asset.
     - Listed with `warm` or `pinned` freshness: `verified`. Listed with `dns-only`: `not-checked-cold-floor`. This is the only way to reach `not-checked-cold-floor`, so it always means the signature verified and only the floor is missing.
     - Not listed and `complete`: `excluded`. Not listed otherwise: `not-listed`.
 
-The client updates `highest_seen` only after steps 1 to 8 pass. That includes `not-checked-cold-floor`, so a cold client becomes warm on first use.
+The client updates `highest_seen` only after steps 1 to 8 pass. That includes `not-checked-cold-floor`, so a cold client becomes warm on first use, and it includes `binding-mismatch` (see [Combining with #4524](#combining-with-4524)).
+
+Every pattern in this profile (CAIP-2 `network`, `issued_at`, the selector, base64url, the record grammar) is matched against the whole string, in ASCII. A regex engine whose `$` also matches before a final newline, or whose `\d` matches non-ASCII digits, must not be used as written.
+
+## Combining with #4524
+
+A client usually has a #4524 result for the plain payout proof as well (`P`). The manifest result `M` is combined with it as follows:
+
+1. A #4524 `mismatch` is never lifted.
+2. Only `refused-rollback` and `excluded` add a mismatch.
+3. `verified` and `not-checked-cold-floor` give `verified`.
+4. Every other outcome (`refused-malformed`, `refused-origin`, `refused-signature`, `not-checked`, `not-listed`, `absent`) passes `P` through, or keeps the `binding` of the outcomes table when the client has no #4524 result.
+
+When rule 1 overrides a manifest that verified (`verified` or `not-checked-cold-floor`), the outcome is `binding-mismatch`. In every other case the outcome stays `M` and only `binding` changes. The reason for rule 1: a web-server-only attacker, the case #4524 exists for, can serve `{` at the manifest path. Without rule 1 that `refused-malformed` ("decide as if absent") would replace a #4524 `mismatch` with `malformed`. Rule 4 is the same hand-off as [Unverifiable key records](#unverifiable-key-records), now for every manifest that adds nothing.
+
+| `M` | `P` = `verified` | `P` = `mismatch` | no `P` |
+|---|---|---|---|
+| `verified`, `not-checked-cold-floor` | `verified` | `mismatch` (outcome `binding-mismatch`) | `verified` |
+| `refused-rollback`, `excluded` | `mismatch` | `mismatch` | `mismatch` |
+| `refused-malformed`, `refused-origin`, `refused-signature` | `verified` | `mismatch` | `malformed` |
+| `not-checked` | `verified` | `mismatch` | `unchecked` |
+| `not-listed`, `absent` | `verified` | `mismatch` | `absent` |
+
+`P` can also be `malformed`, `absent` or `unchecked`; rule 4 passes it through the same way.
 
 ## Outcomes
 
@@ -81,18 +122,19 @@ A verifier reports two fields, never one, so nothing downstream can flatten them
 - **`binding`**: the #4524 outcome for the `payTo` binding, in #4524's own vocabulary (`verified`, `mismatch`, `malformed`, `absent`, `unchecked`).
 - **`rollback`**: whether this profile checked the sequence floor. `checked` (steps 1 to 8 passed against `highest_seen` or a pinned floor), `not-checked-cold-floor` (the signature verified, but the only floor is DNS `min`), `refused` (step 8 refused), or `not-checked` (the profile stopped before step 8). It comes with a `rollback_reason`.
 
-The single `outcome` below is kept as a summary. A consumer that needs one bit reads both fields: `binding: verified` with `rollback: not-checked-cold-floor` is not the same result as `binding: verified` with `rollback: checked`.
+The `binding` column below is the value without a #4524 result; [Combining with #4524](#combining-with-4524) gives it with one. The single `outcome` below is kept as a summary. A consumer that needs one bit reads both fields: `binding: verified` with `rollback: not-checked-cold-floor` is not the same result as `binding: verified` with `rollback: checked`.
 
 | Outcome | Meaning | Client action | `binding` (#4524) | `rollback` (`rollback_reason`) |
 |---|---|---|---|---|
 | `verified` | Signed, current against a floor independent of DNS, `payTo` listed | Pay | `verified` | `checked` |
 | `not-checked-cold-floor` | Signed and listed, but the only floor is DNS `min`, which a TXT writer controls | Normal policy. Never report as `verified`. Record the sequence. | `verified` (no weaker than #4524 today) | `not-checked-cold-floor` (`no-independent-floor`) |
+| `binding-mismatch` | Signed and listed, but #4524 reports `mismatch` for the `payTo` (rule 1 of [Combining with #4524](#combining-with-4524)) | SHOULD NOT pay without confirmation. Record the sequence. | `mismatch` (only reachable with a #4524 result) | `checked`, or `not-checked-cold-floor` for a cold client |
 | `refused-rollback` | Below `highest_seen`, below a pinned floor, or below DNS `min` | SHOULD NOT pay without confirmation | `mismatch` | `refused` (`below-highest-seen`, `below-pinned-floor` or `below-dns-min`) |
 | `excluded` | Valid manifest with `complete: true` that doesn't list `payTo` on this network | SHOULD NOT pay without confirmation | `mismatch` | `checked`, or `not-checked-cold-floor` for a cold client |
 | `not-listed` | Valid manifest with `complete: false` that doesn't list `payTo` | Fall back to the #4524 record | `absent` | `checked`, or `not-checked-cold-floor` for a cold client |
-| `refused-signature` | Bad signature, key hash mismatch, or algorithm mismatch | Decide as if absent; MAY report to the seller | `malformed` (signature status `invalid`) | `not-checked` (`signature-not-verified`) |
-| `refused-origin` | Manifest for another origin, or key outside it | Decide as if absent | `malformed` | `not-checked` (`origin-not-verified`) |
-| `refused-malformed` | Not strict JSON, duplicate keys, or schema violation | Decide as if absent | `malformed` | `not-checked` (`malformed`) |
+| `refused-signature` | Algorithm mismatch, key hash mismatch, undecodable key, or bad signature (reason `alg-mismatch`, `key-hash-mismatch`, `bad-key`, `bad-signature`) | Decide as if absent; MAY report to the seller | `malformed` (signature status `invalid`) | `not-checked` (`signature-not-verified`) |
+| `refused-origin` | Manifest for another origin, or key outside it (reason `origin-mismatch`, `kid-outside-origin`) | Decide as if absent | `malformed` | `not-checked` (`origin-not-verified`) |
+| `refused-malformed` | Over 65,536 bytes, not strict JSON, duplicate keys, or schema violation (reason `too-large`, `invalid-json`, `duplicate-key`, `schema`) | Decide as if absent | `malformed` | `not-checked` (`malformed`) |
 | `not-checked` | Unsupported `v` or `alg`, or no valid key record (step 6) | Normal policy; follow #4524 | #4524's own result for the plain proof, `unchecked` if none; never counts against the `payTo` | `not-checked` (`unsupported-version`, `unsupported-alg` or `no-key-record`) |
 | `absent` | No manifest | Fall back to #4524 | `absent` | `not-checked` (`no-manifest`) |
 
@@ -118,7 +160,7 @@ This profile doesn't mandate any of these:
 - **Transparency log with witnesses.** The seller appends `SHA-256(JCS(manifest))` to an append-only log. A cosigned checkpoint from witnesses the client trusts (C2SP `tlog-witness`) shows the latest sequence. This is the "temporally immutable authorization evidence" that Signed Offers & Receipts §4.5.1 recommends, and the format #4457 proposes for receipts.
 - **Out-of-band trust on first use.** The client learns the current sequence once through another channel, such as an operator, a registry, or an earlier session.
 
-A client that uses any of these reports `pinned` (or `witnessed`) freshness.
+A client that uses any of these reports `pinned` freshness. A witness checkpoint is one source of `pinned_floor`, not a freshness of its own: this profile doesn't define `witnessed`, because a client that reported it without verifying checkpoints, which this profile doesn't specify, would turn a cold result into `verified`. A verifier MAY report an informative `floor_source` (for example `config`, `witness` or `out-of-band`) next to `pinned`; it never changes the result.
 
 ## Security considerations
 
@@ -126,7 +168,7 @@ A client that uses any of these reports `pinned` (or `witnessed`) freshness.
 - **Web-server-only attacker:** caught by DNS `min`, and by DNS precedence in #4524.
 - **Signing-key compromise:** the attacker can mint a higher sequence. Rotate the key under a new selector and keep sequences increasing. A witness log makes the forgery visible.
 - **Look-alike addresses:** always compare the full address. The vectors include a 3+3 look-alike and a zero-width character.
-- **Parser differentials:** duplicate keys, fraction or exponent numbers, and lone surrogates are refused, so two conforming verifiers can't disagree.
+- **Parser differentials:** duplicate keys, signed, fraction or exponent numbers, lone surrogates and bodies over 65,536 bytes are refused, every pattern is a whole-string ASCII match, and the key record has a grammar, so two conforming verifiers can't disagree.
 
 ## Post-quantum note
 
@@ -134,7 +176,9 @@ The algorithm is a field, not an assumption. Ed25519 is fine for short-lived key
 
 ## Test vectors and verifiers
 
-There are 41 deterministic vectors (v1.3.0). Keys come from fixed seeds, and ML-DSA-65 signs in its deterministic mode. Each vector gives the manifest body, the DNS records, the client state and the expected `{outcome, reason, freshness}` plus the two fields `binding` and `rollback` (with `rollback_reason`). The warm and cold rollback pair is `rollback-v5-warm` and `rollback-v5-cold-min-lowered`; the stripped key record is `rollback-v5-cold-no-floor` and `rollback-v5-warm-no-floor`, and next to a valid #4524 proof `stripped-record-with-valid-4524-proof` (with `unknown-alg-with-valid-4524-proof` and `unknown-version-with-valid-4524-proof` for an unsupported `alg` or `v`); `rollback-cold-then-warm` is a multi-step vector that carries client state from a cold `not-checked-cold-floor` fetch of v7 to a `refused-rollback` of the restored v5. Three independent verifiers reproduce all 41: one in Node on @noble, one in Python on `cryptography` and pure-Python FIPS 204, and one in Rust on `ed25519-dalek` and `fips204`. Each verifier also has four sabotage modes: one flattens `rollback` into `binding`, one treats a missing key record as `min=0`, one lets an unverifiable record count against the `payTo`, and one lets an unsupported `alg` or `v` override a #4524 result and count against the `payTo`. The runner shows the vectors catch all four, with the same failing cases in all three verifiers. https://github.com/johnInarti/x402-payto-manifest-vectors
+There are 77 deterministic vectors (v1.4.0); cases 1 to 41 are unchanged from v1.3.0. Keys come from fixed seeds, and ML-DSA-65 signs in its deterministic mode. Each vector gives the manifest body, the DNS records, the client state and the expected `{outcome, reason, freshness}` plus the two fields `binding` and `rollback` (with `rollback_reason`). The warm and cold rollback pair is `rollback-v5-warm` and `rollback-v5-cold-min-lowered`; the stripped key record is `rollback-v5-cold-no-floor` and `rollback-v5-warm-no-floor`, and next to a valid #4524 proof `stripped-record-with-valid-4524-proof` (with `unknown-alg-with-valid-4524-proof` and `unknown-version-with-valid-4524-proof` for an unsupported `alg` or `v`); `rollback-cold-then-warm` is a multi-step vector that carries client state from a cold `not-checked-cold-floor` fetch of v7 to a `refused-rollback` of the restored v5. Combining with #4524 is pinned by `malformed-with-4524-mismatch`, `bad-signature-with-4524-mismatch`, `origin-mismatch-with-4524-mismatch`, `not-listed-with-4524-mismatch`, `verified-with-4524-mismatch` (`binding-mismatch`), `bad-signature-with-valid-4524-proof` and `excluded-with-valid-4524-proof`. Version before schema, the selector grammar, undecodable keys, `issued_at`, the number range, the size limit and the record grammar each have their own vectors (`v2-*`, `v-*`, `selector-*`, `kid-trailing-dot`, `k-*`, `h-*`, `issued-at-*`, `unknown-member-negative`, `body-*`, `record-*`, `network-trailing-newline`).
+
+Three independent verifiers reproduce all 77: one in Node on @noble, one in Python on `cryptography` and pure-Python FIPS 204, and one in Rust on `ed25519-dalek` and `fips204`. Each verifier also has six sabotage modes: one flattens `rollback` into `binding`, one treats a missing key record as `min=0`, one lets an unverifiable record count against the `payTo`, one lets an unsupported `alg` or `v` override a #4524 result, one combines with #4524 the v1.3.0 way (only `not-checked` takes the #4524 result), and one applies the v1 schema before the version. The runner requires each mode to fail exactly its listed cases, and the same cases in all three verifiers. https://github.com/johnInarti/x402-payto-manifest-vectors
 
 ## Open questions
 

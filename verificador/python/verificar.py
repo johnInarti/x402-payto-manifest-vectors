@@ -30,10 +30,20 @@ except ImportError:  # pragma: no cover
 DOMAIN_SEP = b"x402-payto-manifest:v1\n"
 SUPPORTED_ALGS = {"Ed25519", "ML-DSA-65"}
 MAX_SAFE = 2**53 - 1
-CAIP2 = re.compile(r"^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$")
-RFC3339Z = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-EVM = re.compile(r"^0x[0-9a-fA-F]{40}$")
-B64U = re.compile(r"^[A-Za-z0-9_-]*$")
+MAX_BODY = 65536  # bytes; a larger body is refused-malformed (too-large) before parsing
+KEY_LEN = {"Ed25519": 32, "ML-DSA-65": 1952}
+# Every pattern is applied with fullmatch and re.ASCII. re.match with "$" also matches before a final "\n",
+# and \d without re.ASCII matches non-ASCII digits (v1.3.0 accepted "s1\n" as a selector that way).
+CAIP2 = re.compile(r"[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}", re.ASCII)
+RFC3339Z = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]{1,9})?Z", re.ASCII)
+EVM = re.compile(r"0x[0-9a-fA-F]{40}", re.ASCII)
+B64U = re.compile(r"[A-Za-z0-9_-]*", re.ASCII)
+SELECTOR = re.compile(r"[a-z0-9_-]{1,63}", re.ASCII)
+UINT = re.compile(r"0|[1-9][0-9]*", re.ASCII)
+# Key record tag (ABNF in PROPOSAL.md): *WSP tag-name *WSP "=" *WSP tag-value *WSP
+TAG_SPEC = re.compile(r"[ \t]*([A-Za-z][A-Za-z0-9_]*)[ \t]*=[ \t]*((?:[\x21-\x3a\x3c-\x7e]+(?:[ \t]+[\x21-\x3a\x3c-\x7e]+)*)?)[ \t]*",
+                      re.ASCII)
+ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
 class Malformed(Exception):
@@ -47,7 +57,7 @@ class Missing(Exception):
 
 
 class NonInteger:
-    """A JSON number with a fraction or exponent part."""
+    """A JSON number with a fraction or exponent part, or a sign."""
 
 
 def _pairs(pairs):
@@ -82,7 +92,8 @@ def _check_strings(v):
 def parse_strict(text):
     try:
         v = json.loads(text, object_pairs_hook=_pairs, parse_constant=_no_constants,
-                       parse_float=lambda _: NonInteger())
+                       parse_float=lambda _: NonInteger(),
+                       parse_int=lambda t: NonInteger() if t.startswith("-") else int(t))
     except Malformed:
         raise
     except (ValueError, RecursionError):
@@ -109,15 +120,28 @@ def all_numbers_int(v):
     return True
 
 
+def is_rfc3339_utc(s):
+    """RFC 3339 UTC with an optional 1-9 digit fraction, ASCII digits, a real calendar date, second 00-60."""
+    g = RFC3339Z.fullmatch(s)
+    if not g:
+        return False
+    y, mo, d, h, mi, se = (int(x) for x in g.groups()[:6])
+    leap = (y % 4 == 0 and y % 100 != 0) or y % 400 == 0
+    if not 1 <= mo <= 12:
+        return False
+    dim = [31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1]
+    return 1 <= d <= dim and h <= 23 and mi <= 59 and se <= 60
+
+
 def check_schema(m):
     def entry_ok(e):
-        return (isinstance(e, dict) and isinstance(e.get("network"), str) and CAIP2.match(e["network"])
+        return (isinstance(e, dict) and isinstance(e.get("network"), str) and CAIP2.fullmatch(e["network"])
                 and isinstance(e.get("address"), str) and 1 <= len(e["address"]) <= 128
                 and ("asset" not in e or isinstance(e["asset"], str))
                 and ("wallet_sig" not in e or isinstance(e["wallet_sig"], str)))
     ok = (isinstance(m, dict) and all_numbers_int(m)
           and is_int(m.get("v")) and isinstance(m.get("origin"), str) and is_int(m.get("sequence"))
-          and isinstance(m.get("issued_at"), str) and RFC3339Z.match(m["issued_at"])
+          and isinstance(m.get("issued_at"), str) and is_rfc3339_utc(m["issued_at"])
           and isinstance(m.get("complete"), bool) and isinstance(m.get("entries"), list)
           and 1 <= len(m["entries"]) <= 256 and isinstance(m.get("alg"), str)
           and isinstance(m.get("kid"), str) and isinstance(m.get("sig"), str)
@@ -166,26 +190,32 @@ def jcs(v):
 
 
 def parse_key_record(s):
+    """ABNF in PROPOSAL.md: tag names case-insensitive, a repeated tag invalidates the record, v= anywhere,
+    one optional trailing ";". k= and h= values are not decoded here (that is step 7)."""
+    parts = s.split(";")
+    if len(parts) > 1 and re.fullmatch(r"[ \t]*", parts[-1]):
+        parts.pop()
     f = {}
-    for part in s.split(";"):
-        if "=" not in part:
-            if part.strip():
-                return None
-            continue
-        k, _, val = part.partition("=")
-        f[k.strip().lower()] = val.strip()
+    for part in parts:
+        t = TAG_SPEC.fullmatch(part)
+        if not t:
+            return None
+        name = t.group(1).lower()
+        if name in f:
+            return None
+        f[name] = t.group(2)
     if f.get("v") != "x402key1" or not f.get("alg") or (("k" in f) == ("h" in f)):
         return None
-    if "use" in f and "payto" not in [x.strip() for x in f["use"].split(",")]:
+    if "use" in f and "payto" not in [x.strip(" \t") for x in f["use"].split(",")]:
         return None
-    if "min" in f and not re.match(r"^(0|[1-9][0-9]{0,15})$", f["min"]):
+    if "min" in f and not (UINT.fullmatch(f["min"]) and int(f["min"]) <= MAX_SAFE):
         return None
     return {"alg": f["alg"], "k": f.get("k"), "h": f.get("h"),
             "min": int(f["min"]) if "min" in f else None}
 
 
 def b64u_decode(s):
-    if not B64U.match(s):
+    if not B64U.fullmatch(s):
         return None
     try:
         return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
@@ -203,7 +233,7 @@ def origin_of(url):
 
 def addr_eq(network, a, b):
     if network.startswith("eip155:"):
-        return bool(EVM.match(a) and EVM.match(b)) and a.lower() == b.lower()
+        return bool(EVM.fullmatch(a) and EVM.fullmatch(b)) and a.lower() == b.lower()
     return a == b
 
 
@@ -230,16 +260,34 @@ def verify_sig(alg, pub, msg, sig):
 #   unverified-record-accuses  counts a key record it could not verify against the payTo (refused)
 #   unsupported-accuses  on an unsupported v or alg, overrides the client's #4524 result and counts the manifest
 #                        against the payTo (refused); without a #4524 result it behaves normally
+#   manifest-overrides-4524  v1.3.0 combining: only not-checked takes the #4524 result; every other manifest
+#                        outcome replaces it (so a refused manifest lifts a #4524 mismatch)
+#   schema-before-version    v1.3.0 order: applies the v1 schema before looking at v
 SABOTAGE = os.environ.get("X402_SABOTAGE", "")
 FIELDS = ("outcome", "reason", "freshness", "binding", "rollback", "rollback_reason")
 
 
 def verify(inp):
-    """When the manifest outcome is not-checked, the manifest adds nothing: binding is the #4524 outcome for the
-    plain payout proof (input payout_proof_4524), or unchecked without one. Never refused (open question 1)."""
+    """Combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add
+    a mismatch; (3) verified and not-checked-cold-floor give verified; (4) everything else passes the #4524 result
+    through, or keeps the table's binding without one. Rule 1 over a verified manifest is binding-mismatch."""
     res = verify_manifest(inp)
-    if res["outcome"] == "not-checked" and inp.get("payout_proof_4524") is not None:
-        res["binding"] = inp["payout_proof_4524"]
+    p = inp.get("payout_proof_4524")
+    if SABOTAGE == "manifest-overrides-4524":
+        if res["outcome"] == "not-checked" and p is not None:
+            res["binding"] = p
+        return res
+    signed_ok = res["outcome"] in ("verified", "not-checked-cold-floor")
+    if p == "mismatch":
+        if signed_ok:
+            res["outcome"] = "binding-mismatch"
+        res["binding"] = "mismatch"
+    elif res["outcome"] in ("refused-rollback", "excluded"):
+        res["binding"] = "mismatch"
+    elif signed_ok:
+        res["binding"] = "verified"
+    elif p is not None:
+        res["binding"] = p
     return res
 
 
@@ -259,9 +307,15 @@ def verify_manifest(inp):
     req, text, dns, client = inp["request"], inp["manifest_text"], inp["dns"], inp["client"]
     if text is None:
         return stop("absent", None, "absent", "no-manifest")
+    # Step 2: size (before parsing), strict JSON, an object with an integer v. Step 3: version. Then the v1 schema.
     try:
+        if len(text.encode("utf-8", "surrogatepass")) > MAX_BODY:
+            raise Malformed("too-large")
         m = parse_strict(text)
-        check_schema(m)
+        if not isinstance(m, dict) or not is_int(m.get("v")):
+            raise Malformed("schema")
+        if SABOTAGE == "schema-before-version" or m["v"] == 1:
+            check_schema(m)
     except Malformed as e:
         return stop("refused-malformed", e.reason, "malformed", "malformed")
     if m["v"] != 1:
@@ -270,9 +324,10 @@ def verify_manifest(inp):
     origin, host = origin_of(req["resource"])
     if m["origin"] != origin:
         return stop("refused-origin", "origin-mismatch", "malformed", "origin-not-verified")
-    kid = m["kid"].lower()
+    # Selector: one label of [a-z0-9_-]{1,63} after ASCII lowercasing (never str.lower()), whole string.
+    kid = m["kid"].translate(ASCII_LOWER)
     suffix = "._x402key." + host
-    if not kid.endswith(suffix) or not re.match(r"^[a-z0-9-]{1,63}$", kid[: -len(suffix)]):
+    if not kid.endswith(suffix) or not SELECTOR.fullmatch(kid[: -len(suffix)]):
         return stop("refused-origin", "kid-outside-origin", "malformed", "origin-not-verified")
 
     if m["alg"] not in SUPPORTED_ALGS:
@@ -300,10 +355,13 @@ def verify_manifest(inp):
             pub = b64u_decode(m["pub"])
             if pub is None or hashlib.sha256(pub).hexdigest() != rec["h"][7:].lower():
                 return stop("refused-signature", "key-hash-mismatch", "malformed", "signature-not-verified")
+        # Step 7, in order: alg, then the key (bad-key / key-hash-mismatch), then the signature.
+        if pub is None or len(pub) != KEY_LEN[m["alg"]]:
+            return stop("refused-signature", "bad-key", "malformed", "signature-not-verified")
         sig = b64u_decode(m["sig"])
         body = {k: v for k, v in m.items() if k != "sig"}
         msg = DOMAIN_SEP + jcs(body).encode("utf-8")
-        if pub is None or sig is None or not verify_sig(m["alg"], pub, msg, sig):
+        if sig is None or not verify_sig(m["alg"], pub, msg, sig):
             return stop("refused-signature", "bad-signature", "malformed", "signature-not-verified")
     dns_min = rec["min"] if rec is not None else 0  # only the sabotage reaches here without a record
 

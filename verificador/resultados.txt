@@ -46,7 +46,43 @@ PASS  rollback-cold-then-warm        verified [warm] binding=verified rollback=c
 PASS  stripped-record-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record
 PASS  unknown-alg-with-valid-4524-proof not-checked (unsupported-alg) binding=verified rollback=not-checked/unsupported-alg
 PASS  unknown-version-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=not-checked/unsupported-version
-node: 41/41 vectors reproduce the expected outcome
+PASS  malformed-with-4524-mismatch   refused-malformed (invalid-json) binding=mismatch rollback=not-checked/malformed
+PASS  bad-signature-with-4524-mismatch refused-signature (bad-signature) binding=mismatch rollback=not-checked/signature-not-verified
+PASS  origin-mismatch-with-4524-mismatch refused-origin (origin-mismatch) binding=mismatch rollback=not-checked/origin-not-verified
+PASS  not-listed-with-4524-mismatch  not-listed [warm] binding=mismatch rollback=checked
+PASS  verified-with-4524-mismatch    binding-mismatch [warm] binding=mismatch rollback=checked
+PASS  bad-signature-with-valid-4524-proof refused-signature (bad-signature) binding=verified rollback=not-checked/signature-not-verified
+PASS  excluded-with-valid-4524-proof excluded [warm] binding=mismatch rollback=checked
+PASS  v2-renamed-fields              not-checked (unsupported-version) binding=unchecked rollback=not-checked/unsupported-version
+PASS  v2-renamed-fields-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=not-checked/unsupported-version
+PASS  v2-minimal                     not-checked (unsupported-version) binding=unchecked rollback=not-checked/unsupported-version
+PASS  v-missing                      refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v-string                       refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v-fraction                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v1-missing-entries             refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  selector-underscore            verified [warm] binding=verified rollback=checked
+PASS  selector-control-char          refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  selector-non-ascii             refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  selector-64-chars              refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  kid-trailing-dot               refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  k-not-base64url                refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified
+PASS  k-wrong-length                 refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified
+PASS  h-without-pub                  refused-signature (key-hash-mismatch) binding=malformed rollback=not-checked/signature-not-verified
+PASS  h-not-sha256                   refused-signature (key-hash-mismatch) binding=malformed rollback=not-checked/signature-not-verified
+PASS  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-not-verified
+PASS  issued-at-fraction             verified [warm] binding=verified rollback=checked
+PASS  issued-at-trailing-newline     refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  issued-at-invalid-date         refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  unknown-member-negative        refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  body-65536-bytes               verified [warm] binding=verified rollback=checked
+PASS  body-65537-bytes               refused-malformed (too-large) binding=malformed rollback=not-checked/malformed
+PASS  record-tag-uppercase           verified [warm] binding=verified rollback=checked
+PASS  record-v-not-first             verified [warm] binding=verified rollback=checked
+PASS  record-duplicate-tag           not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record
+PASS  record-two-valid               not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record
+PASS  record-valid-plus-broken       verified [warm] binding=verified rollback=checked
+PASS  network-trailing-newline       refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+node: 77/77 vectors reproduce the expected outcome
 
 == python verifier
 PASS  valid-v7-warm                  verified [warm] binding=verified rollback=checked
@@ -93,7 +129,43 @@ PASS  rollback-cold-then-warm        verified [warm] binding=verified rollback=c
 PASS  stripped-record-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record
 PASS  unknown-alg-with-valid-4524-proof not-checked (unsupported-alg) binding=verified rollback=not-checked/unsupported-alg
 PASS  unknown-version-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=not-checked/unsupported-version
-python: 41/41 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+PASS  malformed-with-4524-mismatch   refused-malformed (invalid-json) binding=mismatch rollback=not-checked/malformed
+PASS  bad-signature-with-4524-mismatch refused-signature (bad-signature) binding=mismatch rollback=not-checked/signature-not-verified
+PASS  origin-mismatch-with-4524-mismatch refused-origin (origin-mismatch) binding=mismatch rollback=not-checked/origin-not-verified
+PASS  not-listed-with-4524-mismatch  not-listed [warm] binding=mismatch rollback=checked
+PASS  verified-with-4524-mismatch    binding-mismatch [warm] binding=mismatch rollback=checked
+PASS  bad-signature-with-valid-4524-proof refused-signature (bad-signature) binding=verified rollback=not-checked/signature-not-verified
+PASS  excluded-with-valid-4524-proof excluded [warm] binding=mismatch rollback=checked
+PASS  v2-renamed-fields              not-checked (unsupported-version) binding=unchecked rollback=not-checked/unsupported-version
+PASS  v2-renamed-fields-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=not-checked/unsupported-version
+PASS  v2-minimal                     not-checked (unsupported-version) binding=unchecked rollback=not-checked/unsupported-version
+PASS  v-missing                      refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v-string                       refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v-fraction                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v1-missing-entries             refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  selector-underscore            verified [warm] binding=verified rollback=checked
+PASS  selector-control-char          refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  selector-non-ascii             refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  selector-64-chars              refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  kid-trailing-dot               refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  k-not-base64url                refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified
+PASS  k-wrong-length                 refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified
+PASS  h-without-pub                  refused-signature (key-hash-mismatch) binding=malformed rollback=not-checked/signature-not-verified
+PASS  h-not-sha256                   refused-signature (key-hash-mismatch) binding=malformed rollback=not-checked/signature-not-verified
+PASS  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-not-verified
+PASS  issued-at-fraction             verified [warm] binding=verified rollback=checked
+PASS  issued-at-trailing-newline     refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  issued-at-invalid-date         refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  unknown-member-negative        refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  body-65536-bytes               verified [warm] binding=verified rollback=checked
+PASS  body-65537-bytes               refused-malformed (too-large) binding=malformed rollback=not-checked/malformed
+PASS  record-tag-uppercase           verified [warm] binding=verified rollback=checked
+PASS  record-v-not-first             verified [warm] binding=verified rollback=checked
+PASS  record-duplicate-tag           not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record
+PASS  record-two-valid               not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record
+PASS  record-valid-plus-broken       verified [warm] binding=verified rollback=checked
+PASS  network-trailing-newline       refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+python: 77/77 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 
 == rust verifier (cargo build --release --locked)
 PASS  valid-v7-warm                  verified [warm] binding=verified rollback=checked
@@ -140,7 +212,43 @@ PASS  rollback-cold-then-warm        verified [warm] binding=verified rollback=c
 PASS  stripped-record-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record
 PASS  unknown-alg-with-valid-4524-proof not-checked (unsupported-alg) binding=verified rollback=not-checked/unsupported-alg
 PASS  unknown-version-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=not-checked/unsupported-version
-rust: 41/41 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+PASS  malformed-with-4524-mismatch   refused-malformed (invalid-json) binding=mismatch rollback=not-checked/malformed
+PASS  bad-signature-with-4524-mismatch refused-signature (bad-signature) binding=mismatch rollback=not-checked/signature-not-verified
+PASS  origin-mismatch-with-4524-mismatch refused-origin (origin-mismatch) binding=mismatch rollback=not-checked/origin-not-verified
+PASS  not-listed-with-4524-mismatch  not-listed [warm] binding=mismatch rollback=checked
+PASS  verified-with-4524-mismatch    binding-mismatch [warm] binding=mismatch rollback=checked
+PASS  bad-signature-with-valid-4524-proof refused-signature (bad-signature) binding=verified rollback=not-checked/signature-not-verified
+PASS  excluded-with-valid-4524-proof excluded [warm] binding=mismatch rollback=checked
+PASS  v2-renamed-fields              not-checked (unsupported-version) binding=unchecked rollback=not-checked/unsupported-version
+PASS  v2-renamed-fields-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=not-checked/unsupported-version
+PASS  v2-minimal                     not-checked (unsupported-version) binding=unchecked rollback=not-checked/unsupported-version
+PASS  v-missing                      refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v-string                       refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v-fraction                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  v1-missing-entries             refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  selector-underscore            verified [warm] binding=verified rollback=checked
+PASS  selector-control-char          refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  selector-non-ascii             refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  selector-64-chars              refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  kid-trailing-dot               refused-origin (kid-outside-origin) binding=malformed rollback=not-checked/origin-not-verified
+PASS  k-not-base64url                refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified
+PASS  k-wrong-length                 refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified
+PASS  h-without-pub                  refused-signature (key-hash-mismatch) binding=malformed rollback=not-checked/signature-not-verified
+PASS  h-not-sha256                   refused-signature (key-hash-mismatch) binding=malformed rollback=not-checked/signature-not-verified
+PASS  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-not-verified
+PASS  issued-at-fraction             verified [warm] binding=verified rollback=checked
+PASS  issued-at-trailing-newline     refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  issued-at-invalid-date         refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  unknown-member-negative        refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+PASS  body-65536-bytes               verified [warm] binding=verified rollback=checked
+PASS  body-65537-bytes               refused-malformed (too-large) binding=malformed rollback=not-checked/malformed
+PASS  record-tag-uppercase           verified [warm] binding=verified rollback=checked
+PASS  record-v-not-first             verified [warm] binding=verified rollback=checked
+PASS  record-duplicate-tag           not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record
+PASS  record-two-valid               not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record
+PASS  record-valid-plus-broken       verified [warm] binding=verified rollback=checked
+PASS  network-trailing-newline       refused-malformed (schema) binding=malformed rollback=not-checked/malformed
+rust: 77/77 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 
 == SABOTAGE collapse-rollback (node): must FAIL
 FAIL  valid-v7-cold-dns-floor        verified [dns-only] binding=verified rollback=checked   expected {"outcome":"not-checked-cold-floor","r
@@ -148,30 +256,53 @@ FAIL  rollback-v5-cold-min-lowered   verified [dns-only] binding=verified rollba
 FAIL  complete-absent-excluded-cold  excluded [dns-only] binding=mismatch rollback=checked   expected {"outcome":"excluded","reason":null,"f
 FAIL  rollback-cold-then-warm        verified [warm] binding=verified rollback=checked
   FAIL  step 1: verified [dns-only] binding=verified rollback=checked -> highest_seen=7   expected {"outcome":"not-checked-cold-floor","reas
-node [SABOTAGE=collapse-rollback]: 37/41 vectors reproduce the expected outcome
-sabotage collapse-rollback caught by the vectors (node fails: 4 cases, including: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
+node [SABOTAGE=collapse-rollback]: 73/77 vectors reproduce the expected outcome
+sabotage collapse-rollback caught by the vectors (node fails exactly 4 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
 
 == SABOTAGE missing-key-as-min0 (node): must FAIL
 FAIL  no-key-record                  verified [warm] binding=verified rollback=checked   expected {"outcome":"not-checked","reason":"no-key-
 FAIL  rollback-v5-cold-no-floor      not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
 FAIL  rollback-v5-warm-no-floor      refused-rollback (below-highest-seen) binding=mismatch rollback=refused/below-highest-seen   expected {
 FAIL  stripped-record-with-valid-4524-proof not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independen
-node [SABOTAGE=missing-key-as-min0]: 37/41 vectors reproduce the expected outcome
-sabotage missing-key-as-min0 caught by the vectors (node fails: 4 cases, including: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof)
+FAIL  record-duplicate-tag           verified [warm] binding=verified rollback=checked   expected {"outcome":"not-checked","reason":"no-key-
+FAIL  record-two-valid               verified [warm] binding=verified rollback=checked   expected {"outcome":"not-checked","reason":"no-key-
+node [SABOTAGE=missing-key-as-min0]: 71/77 vectors reproduce the expected outcome
+sabotage missing-key-as-min0 caught by the vectors (node fails exactly 6 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid)
 
 == SABOTAGE unverified-record-accuses (node): must FAIL
 FAIL  no-key-record                  refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
 FAIL  rollback-v5-cold-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
 FAIL  rollback-v5-warm-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
 FAIL  stripped-record-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"ou
-node [SABOTAGE=unverified-record-accuses]: 37/41 vectors reproduce the expected outcome
-sabotage unverified-record-accuses caught by the vectors (node fails: 4 cases, including: stripped-record-with-valid-4524-proof)
+FAIL  record-duplicate-tag           refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+FAIL  record-two-valid               refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+node [SABOTAGE=unverified-record-accuses]: 71/77 vectors reproduce the expected outcome
+sabotage unverified-record-accuses caught by the vectors (node fails exactly 6 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid)
 
 == SABOTAGE unsupported-accuses (node): must FAIL
 FAIL  unknown-alg-with-valid-4524-proof refused-rollback (unsupported-alg) binding=mismatch rollback=refused/unsupported-alg   expected {"ou
 FAIL  unknown-version-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version   e
-node [SABOTAGE=unsupported-accuses]: 39/41 vectors reproduce the expected outcome
-sabotage unsupported-accuses caught by the vectors (node fails: 2 cases, including: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof)
+FAIL  v2-renamed-fields-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version  
+node [SABOTAGE=unsupported-accuses]: 74/77 vectors reproduce the expected outcome
+sabotage unsupported-accuses caught by the vectors (node fails exactly 3 cases: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof)
+
+== SABOTAGE manifest-overrides-4524 (node): must FAIL
+FAIL  malformed-with-4524-mismatch   refused-malformed (invalid-json) binding=malformed rollback=not-checked/malformed   expected {"outcome"
+FAIL  bad-signature-with-4524-mismatch refused-signature (bad-signature) binding=malformed rollback=not-checked/signature-not-verified   exp
+FAIL  origin-mismatch-with-4524-mismatch refused-origin (origin-mismatch) binding=malformed rollback=not-checked/origin-not-verified   expec
+FAIL  not-listed-with-4524-mismatch  not-listed [warm] binding=absent rollback=checked   expected {"outcome":"not-listed","reason":null,"fre
+FAIL  verified-with-4524-mismatch    verified [warm] binding=verified rollback=checked   expected {"outcome":"binding-mismatch","reason":nul
+FAIL  bad-signature-with-valid-4524-proof refused-signature (bad-signature) binding=malformed rollback=not-checked/signature-not-verified   
+FAIL  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified   expe
+node [SABOTAGE=manifest-overrides-4524]: 70/77 vectors reproduce the expected outcome
+sabotage manifest-overrides-4524 caught by the vectors (node fails exactly 7 cases: malformed-with-4524-mismatch bad-signature-with-4524-mismatch origin-mismatch-with-4524-mismatch not-listed-with-4524-mismatch verified-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url-with-valid-4524-proof)
+
+== SABOTAGE schema-before-version (node): must FAIL
+FAIL  v2-renamed-fields              refused-malformed (schema) binding=malformed rollback=not-checked/malformed   expected {"outcome":"not-
+FAIL  v2-renamed-fields-with-valid-4524-proof refused-malformed (schema) binding=verified rollback=not-checked/malformed   expected {"outcom
+FAIL  v2-minimal                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed   expected {"outcome":"not-
+node [SABOTAGE=schema-before-version]: 74/77 vectors reproduce the expected outcome
+sabotage schema-before-version caught by the vectors (node fails exactly 3 cases: v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
 
 == SABOTAGE collapse-rollback (python): must FAIL
 FAIL  valid-v7-cold-dns-floor        verified [dns-only] binding=verified rollback=checked   expected {"outcome": "not-checked-cold-floor", 
@@ -179,30 +310,53 @@ FAIL  rollback-v5-cold-min-lowered   verified [dns-only] binding=verified rollba
 FAIL  complete-absent-excluded-cold  excluded [dns-only] binding=mismatch rollback=checked   expected {"outcome": "excluded", "reason": null
 FAIL  rollback-cold-then-warm        verified [warm] binding=verified rollback=checked
   FAIL  step 1: verified [dns-only] binding=verified rollback=checked -> highest_seen=7   expected {"outcome": "not-checked-cold-floor", "re
-python [SABOTAGE=collapse-rollback]: 37/41 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-sabotage collapse-rollback caught by the vectors (python fails: 4 cases, including: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
+python [SABOTAGE=collapse-rollback]: 73/77 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage collapse-rollback caught by the vectors (python fails exactly 4 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
 
 == SABOTAGE missing-key-as-min0 (python): must FAIL
 FAIL  no-key-record                  verified [warm] binding=verified rollback=checked   expected {"outcome": "not-checked", "reason": "no-k
 FAIL  rollback-v5-cold-no-floor      not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
 FAIL  rollback-v5-warm-no-floor      refused-rollback (below-highest-seen) binding=mismatch rollback=refused/below-highest-seen   expected {
 FAIL  stripped-record-with-valid-4524-proof not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independen
-python [SABOTAGE=missing-key-as-min0]: 37/41 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-sabotage missing-key-as-min0 caught by the vectors (python fails: 4 cases, including: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof)
+FAIL  record-duplicate-tag           verified [warm] binding=verified rollback=checked   expected {"outcome": "not-checked", "reason": "no-k
+FAIL  record-two-valid               verified [warm] binding=verified rollback=checked   expected {"outcome": "not-checked", "reason": "no-k
+python [SABOTAGE=missing-key-as-min0]: 71/77 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage missing-key-as-min0 caught by the vectors (python fails exactly 6 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid)
 
 == SABOTAGE unverified-record-accuses (python): must FAIL
 FAIL  no-key-record                  refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
 FAIL  rollback-v5-cold-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
 FAIL  rollback-v5-warm-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
 FAIL  stripped-record-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"ou
-python [SABOTAGE=unverified-record-accuses]: 37/41 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-sabotage unverified-record-accuses caught by the vectors (python fails: 4 cases, including: stripped-record-with-valid-4524-proof)
+FAIL  record-duplicate-tag           refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+FAIL  record-two-valid               refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
+python [SABOTAGE=unverified-record-accuses]: 71/77 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage unverified-record-accuses caught by the vectors (python fails exactly 6 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid)
 
 == SABOTAGE unsupported-accuses (python): must FAIL
 FAIL  unknown-alg-with-valid-4524-proof refused-rollback (unsupported-alg) binding=mismatch rollback=refused/unsupported-alg   expected {"ou
 FAIL  unknown-version-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version   e
-python [SABOTAGE=unsupported-accuses]: 39/41 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-sabotage unsupported-accuses caught by the vectors (python fails: 2 cases, including: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof)
+FAIL  v2-renamed-fields-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version  
+python [SABOTAGE=unsupported-accuses]: 74/77 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage unsupported-accuses caught by the vectors (python fails exactly 3 cases: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof)
+
+== SABOTAGE manifest-overrides-4524 (python): must FAIL
+FAIL  malformed-with-4524-mismatch   refused-malformed (invalid-json) binding=malformed rollback=not-checked/malformed   expected {"outcome"
+FAIL  bad-signature-with-4524-mismatch refused-signature (bad-signature) binding=malformed rollback=not-checked/signature-not-verified   exp
+FAIL  origin-mismatch-with-4524-mismatch refused-origin (origin-mismatch) binding=malformed rollback=not-checked/origin-not-verified   expec
+FAIL  not-listed-with-4524-mismatch  not-listed [warm] binding=absent rollback=checked   expected {"outcome": "not-listed", "reason": null, 
+FAIL  verified-with-4524-mismatch    verified [warm] binding=verified rollback=checked   expected {"outcome": "binding-mismatch", "reason": 
+FAIL  bad-signature-with-valid-4524-proof refused-signature (bad-signature) binding=malformed rollback=not-checked/signature-not-verified   
+FAIL  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified   expe
+python [SABOTAGE=manifest-overrides-4524]: 70/77 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage manifest-overrides-4524 caught by the vectors (python fails exactly 7 cases: malformed-with-4524-mismatch bad-signature-with-4524-mismatch origin-mismatch-with-4524-mismatch not-listed-with-4524-mismatch verified-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url-with-valid-4524-proof)
+
+== SABOTAGE schema-before-version (python): must FAIL
+FAIL  v2-renamed-fields              refused-malformed (schema) binding=malformed rollback=not-checked/malformed   expected {"outcome": "not
+FAIL  v2-renamed-fields-with-valid-4524-proof refused-malformed (schema) binding=verified rollback=not-checked/malformed   expected {"outcom
+FAIL  v2-minimal                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed   expected {"outcome": "not
+python [SABOTAGE=schema-before-version]: 74/77 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage schema-before-version caught by the vectors (python fails exactly 3 cases: v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
 
 == SABOTAGE collapse-rollback (rust): must FAIL
 FAIL  valid-v7-cold-dns-floor        verified [dns-only] binding=verified rollback=checked   (expected not-checked-cold-floor [dns-only] bin
@@ -210,35 +364,60 @@ FAIL  rollback-v5-cold-min-lowered   verified [dns-only] binding=verified rollba
 FAIL  complete-absent-excluded-cold  excluded [dns-only] binding=mismatch rollback=checked   (expected excluded [dns-only] binding=mismatch 
 FAIL  rollback-cold-then-warm        verified [warm] binding=verified rollback=checked   (expected verified [warm] binding=verified rollback
   FAIL  step 1: verified [dns-only] binding=verified rollback=checked -> highest_seen=7   (expected not-checked-cold-floor [dns-only] bindin
-rust [SABOTAGE=collapse-rollback]: 37/41 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
-sabotage collapse-rollback caught by the vectors (rust fails: 4 cases, including: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
+rust [SABOTAGE=collapse-rollback]: 73/77 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage collapse-rollback caught by the vectors (rust fails exactly 4 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
 
 == SABOTAGE missing-key-as-min0 (rust): must FAIL
 FAIL  no-key-record                  verified [warm] binding=verified rollback=checked   (expected not-checked (no-key-record) binding=unche
 FAIL  rollback-v5-cold-no-floor      not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
 FAIL  rollback-v5-warm-no-floor      refused-rollback (below-highest-seen) binding=mismatch rollback=refused/below-highest-seen   (expected 
 FAIL  stripped-record-with-valid-4524-proof not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independen
-rust [SABOTAGE=missing-key-as-min0]: 37/41 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
-sabotage missing-key-as-min0 caught by the vectors (rust fails: 4 cases, including: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof)
+FAIL  record-duplicate-tag           verified [warm] binding=verified rollback=checked   (expected not-checked (no-key-record) binding=unche
+FAIL  record-two-valid               verified [warm] binding=verified rollback=checked   (expected not-checked (no-key-record) binding=unche
+rust [SABOTAGE=missing-key-as-min0]: 71/77 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage missing-key-as-min0 caught by the vectors (rust fails exactly 6 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid)
 
 == SABOTAGE unverified-record-accuses (rust): must FAIL
 FAIL  no-key-record                  refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expected not-checke
 FAIL  rollback-v5-cold-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expected not-checke
 FAIL  rollback-v5-warm-no-floor      refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expected not-checke
 FAIL  stripped-record-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expected not
-rust [SABOTAGE=unverified-record-accuses]: 37/41 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
-sabotage unverified-record-accuses caught by the vectors (rust fails: 4 cases, including: stripped-record-with-valid-4524-proof)
+FAIL  record-duplicate-tag           refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expected not-checke
+FAIL  record-two-valid               refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expected not-checke
+rust [SABOTAGE=unverified-record-accuses]: 71/77 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage unverified-record-accuses caught by the vectors (rust fails exactly 6 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid)
 
 == SABOTAGE unsupported-accuses (rust): must FAIL
 FAIL  unknown-alg-with-valid-4524-proof refused-rollback (unsupported-alg) binding=mismatch rollback=refused/unsupported-alg   (expected not
 FAIL  unknown-version-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version   (
-rust [SABOTAGE=unsupported-accuses]: 39/41 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
-sabotage unsupported-accuses caught by the vectors (rust fails: 2 cases, including: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof)
+FAIL  v2-renamed-fields-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version  
+rust [SABOTAGE=unsupported-accuses]: 74/77 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage unsupported-accuses caught by the vectors (rust fails exactly 3 cases: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof)
+
+== SABOTAGE manifest-overrides-4524 (rust): must FAIL
+FAIL  malformed-with-4524-mismatch   refused-malformed (invalid-json) binding=malformed rollback=not-checked/malformed   (expected refused-m
+FAIL  bad-signature-with-4524-mismatch refused-signature (bad-signature) binding=malformed rollback=not-checked/signature-not-verified   (ex
+FAIL  origin-mismatch-with-4524-mismatch refused-origin (origin-mismatch) binding=malformed rollback=not-checked/origin-not-verified   (expe
+FAIL  not-listed-with-4524-mismatch  not-listed [warm] binding=absent rollback=checked   (expected not-listed [warm] binding=mismatch rollba
+FAIL  verified-with-4524-mismatch    verified [warm] binding=verified rollback=checked   (expected binding-mismatch [warm] binding=mismatch 
+FAIL  bad-signature-with-valid-4524-proof refused-signature (bad-signature) binding=malformed rollback=not-checked/signature-not-verified   
+FAIL  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified   (exp
+rust [SABOTAGE=manifest-overrides-4524]: 70/77 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage manifest-overrides-4524 caught by the vectors (rust fails exactly 7 cases: malformed-with-4524-mismatch bad-signature-with-4524-mismatch origin-mismatch-with-4524-mismatch not-listed-with-4524-mismatch verified-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url-with-valid-4524-proof)
+
+== SABOTAGE schema-before-version (rust): must FAIL
+FAIL  v2-renamed-fields              refused-malformed (schema) binding=malformed rollback=not-checked/malformed   (expected not-checked (un
+FAIL  v2-renamed-fields-with-valid-4524-proof refused-malformed (schema) binding=verified rollback=not-checked/malformed   (expected not-che
+FAIL  v2-minimal                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed   (expected not-checked (un
+rust [SABOTAGE=schema-before-version]: 74/77 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage schema-before-version caught by the vectors (rust fails exactly 3 cases: v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
 
 == sabotage failure sets: node, python and rust must be identical
 collapse-rollback: identical (complete-absent-excluded-cold rollback-cold-then-warm rollback-v5-cold-min-lowered valid-v7-cold-dns-floor )
-missing-key-as-min0: identical (no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor stripped-record-with-valid-4524-proof )
-unverified-record-accuses: identical (no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor stripped-record-with-valid-4524-proof )
-unsupported-accuses: identical (unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof )
+missing-key-as-min0: identical (no-key-record record-duplicate-tag record-two-valid rollback-v5-cold-no-floor rollback-v5-warm-no-floor stripped-record-with-valid-4524-proof )
+unverified-record-accuses: identical (no-key-record record-duplicate-tag record-two-valid rollback-v5-cold-no-floor rollback-v5-warm-no-floor stripped-record-with-valid-4524-proof )
+unsupported-accuses: identical (unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof )
+manifest-overrides-4524: identical (bad-signature-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url-with-valid-4524-proof malformed-with-4524-mismatch not-listed-with-4524-mismatch origin-mismatch-with-4524-mismatch verified-with-4524-mismatch )
+schema-before-version: identical (v2-minimal v2-renamed-fields v2-renamed-fields-with-valid-4524-proof )
 
-all checks passed: all three verifiers reproduce every vector, and all four sabotages are caught
+all checks passed: all three verifiers reproduce every vector, and all six sabotages fail exactly their cases

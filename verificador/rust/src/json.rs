@@ -317,10 +317,19 @@ pub fn as_int(tok: &str) -> Option<i64> {
     Some(n as i64)
 }
 
-/// True if every number anywhere in `v` is an integer token in the safe range.
+/// An integer token written without a sign, in 0..2^53-1 (every number in a manifest, PROPOSAL.md).
+/// "-0" and "-1" are refused here even though `as_int` accepts them.
+pub fn as_uint(tok: &str) -> Option<i64> {
+    if tok.starts_with('-') {
+        return None;
+    }
+    as_int(tok)
+}
+
+/// True if every number anywhere in `v` is an unsigned integer token in 0..2^53-1.
 pub fn all_numbers_integral(v: &Value) -> bool {
     match v {
-        Value::Num(t) => as_int(t).is_some(),
+        Value::Num(t) => as_uint(t).is_some(),
         Value::Arr(a) => a.iter().all(all_numbers_integral),
         Value::Obj(m) => m.iter().all(|(_, x)| all_numbers_integral(x)),
         _ => true,

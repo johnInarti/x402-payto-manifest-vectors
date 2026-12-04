@@ -31,6 +31,11 @@ enum Sabotage {
     /// On an unsupported v or alg, overrides the client's #4524 result and counts the manifest against the
     /// payTo (refused). Without a #4524 result it behaves normally.
     UnsupportedAccuses,
+    /// v1.3.0 combining: only not-checked takes the #4524 result; any other manifest outcome replaces it, so a
+    /// refused manifest lifts a #4524 mismatch.
+    ManifestOverrides4524,
+    /// v1.3.0 order: the v1 schema is applied before the version is looked at.
+    SchemaBeforeVersion,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -121,7 +126,6 @@ impl Outcome {
 
 /// The parts of a manifest this profile reads, after the schema check.
 struct Manifest {
-    v: i64,
     origin: String,
     sequence: i64,
     complete: bool,
@@ -146,6 +150,7 @@ struct KeyRecord {
     min: Option<i64>,
 }
 
+/// The raw k= or h= value. It is decoded and checked at step 7, not when the record is parsed.
 enum KeyMaterial {
     K(String),
     H(String),
@@ -170,12 +175,13 @@ fn opt_str_field(doc: &Value, k: &str) -> Result<Option<String>, ()> {
 
 fn int_field(doc: &Value, k: &str) -> Result<i64, ()> {
     match doc.get(k) {
-        Some(Value::Num(t)) => json::as_int(t).ok_or(()),
+        Some(Value::Num(t)) => json::as_uint(t).ok_or(()),
         _ => Err(()),
     }
 }
 
-/// RFC 3339 date-time in UTC: YYYY-MM-DDTHH:MM:SS[.frac]Z (range-checked, leap second allowed).
+/// RFC 3339 date-time in UTC: YYYY-MM-DDTHH:MM:SS[.frac]Z, a fraction of 1 to 9 ASCII digits, a real
+/// calendar date, second 00 to 60.
 #[allow(clippy::nonminimal_bool)]
 fn is_rfc3339_utc(s: &str) -> bool {
     let b = s.as_bytes();
@@ -199,13 +205,30 @@ fn is_rfc3339_utc(s: &str) -> bool {
     }
     let rest = &b[19..b.len() - 1];
     if !rest.is_empty()
-        && !(rest[0] == b'.' && rest.len() > 1 && rest[1..].iter().all(u8::is_ascii_digit))
+        && !(rest[0] == b'.'
+            && (2..=10).contains(&rest.len())
+            && rest[1..].iter().all(u8::is_ascii_digit))
     {
         return false;
     }
     let n = |r: std::ops::Range<usize>| s[r].parse::<u32>().unwrap();
-    let (mo, d, h, mi, se) = (n(5..7), n(8..10), n(11..13), n(14..16), n(17..19));
-    (1..=12).contains(&mo) && (1..=31).contains(&d) && h <= 23 && mi <= 59 && se <= 60
+    let (y, mo, d, h, mi, se) = (
+        n(0..4),
+        n(5..7),
+        n(8..10),
+        n(11..13),
+        n(14..16),
+        n(17..19),
+    );
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let dim = match mo {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=dim).contains(&d) && h <= 23 && mi <= 59 && se <= 60
 }
 
 /// CAIP-2: namespace [-a-z0-9]{3,8} ":" reference [-_a-zA-Z0-9]{1,32}.
@@ -227,7 +250,7 @@ fn schema(doc: Value) -> Result<Manifest, ()> {
     if !matches!(doc, Value::Obj(_)) || !json::all_numbers_integral(&doc) {
         return Err(());
     }
-    let v = int_field(&doc, "v")?;
+    int_field(&doc, "v")?; // checked again here so the v1.3.0-order sabotage sees the same schema
     let origin = str_field(&doc, "origin")?;
     let sequence = int_field(&doc, "sequence")?;
     if sequence < 0 {
@@ -269,7 +292,6 @@ fn schema(doc: Value) -> Result<Manifest, ()> {
     let pub_key = opt_str_field(&doc, "pub")?;
     let sig = str_field(&doc, "sig")?;
     Ok(Manifest {
-        v,
         origin,
         sequence,
         complete,
@@ -321,40 +343,58 @@ fn resource_origin(url: &str) -> Option<(String, String)> {
 
 // ---------------------------------------------------------------- step 6: key record
 
-/// Parses one TXT string as an `x402key1` record, or None if it is not a valid one.
+/// WSP = SP / HTAB.
+fn trim_wsp(s: &str) -> &str {
+    s.trim_matches(|c| c == ' ' || c == '\t')
+}
+
+/// tag-name = ALPHA *( ALPHA / DIGIT / "_" )
+fn is_tag_name(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty()
+        && b[0].is_ascii_alphabetic()
+        && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+}
+
+/// tag-value = [ tval *( 1*WSP tval ) ], tval = 1*( %x21-3A / %x3C-7E ). The caller already trimmed WSP.
+fn is_tag_value(s: &str) -> bool {
+    s.bytes()
+        .all(|c| c == b' ' || c == b'\t' || ((0x21..=0x7e).contains(&c) && c != b';'))
+}
+
+/// Parses one TXT string as an `x402key1` record (ABNF in PROPOSAL.md), or None if it is not a valid one.
+/// Tag names are case-insensitive, a repeated tag invalidates the record, v= may be anywhere, one optional
+/// trailing ";". k= and h= values are kept raw: step 7 decodes them.
 fn parse_key_record(txt: &str) -> Option<KeyRecord> {
+    let mut parts: Vec<&str> = txt.split(';').collect();
+    if parts.len() > 1 && trim_wsp(parts[parts.len() - 1]).is_empty() {
+        parts.pop();
+    }
     let mut tags: Vec<(String, String)> = Vec::new();
-    for part in txt.split(';') {
-        let part = part.trim();
-        if part.is_empty() {
-            continue;
-        }
+    for part in parts {
         let (k, v) = part.split_once('=')?;
-        let (k, v) = (k.trim().to_string(), v.trim().to_string());
+        let (k, v) = (trim_wsp(k), trim_wsp(v));
+        if !is_tag_name(k) || !is_tag_value(v) {
+            return None;
+        }
+        let k = k.to_ascii_lowercase();
         if tags.iter().any(|(x, _)| *x == k) {
             return None; // a repeated tag makes the record ambiguous
         }
-        tags.push((k, v));
-    }
-    // First tag must be v=x402key1 (wg-identity#16 shape).
-    if tags.first().map(|(k, v)| (k.as_str(), v.as_str())) != Some(("v", "x402key1")) {
-        return None;
+        tags.push((k, v.to_string()));
     }
     let get = |name: &str| tags.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone());
+    if get("v").as_deref() != Some("x402key1") {
+        return None;
+    }
     let alg = get("alg").filter(|a| !a.is_empty())?;
     let key = match (get("k"), get("h")) {
-        (Some(k), None) if !k.is_empty() => KeyMaterial::K(k),
-        (None, Some(h)) => {
-            let hex = h.strip_prefix("sha256:")?;
-            if hex.len() != 64 || !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
-                return None;
-            }
-            KeyMaterial::H(hex.to_ascii_lowercase())
-        }
+        (Some(k), None) => KeyMaterial::K(k),
+        (None, Some(h)) => KeyMaterial::H(h),
         _ => return None,
     };
     if let Some(u) = get("use") {
-        if !u.split(',').any(|x| x.trim() == "payto") {
+        if !u.split(',').any(|x| trim_wsp(x) == "payto") {
             return None;
         }
     }
@@ -472,21 +512,32 @@ fn verify(
         return Outcome::stop("absent", None, "absent", "no-manifest");
     };
     // 2. Strict parse and schema.
+    //    Size first (bytes, before parsing), then strict JSON, then an object with an integer v.
     if text.len() > MAX_BODY {
-        return Outcome::malformed("schema");
+        return Outcome::malformed("too-large");
     }
     let doc = match json::parse(text) {
         Ok(d) => d,
         Err(ParseError::DuplicateKey) => return Outcome::malformed("duplicate-key"),
         Err(ParseError::InvalidJson) => return Outcome::malformed("invalid-json"),
     };
+    if !matches!(doc, Value::Obj(_)) {
+        return Outcome::malformed("schema");
+    }
+    let Ok(v) = int_field(&doc, "v") else {
+        return Outcome::malformed("schema");
+    };
+    // Sabotage schema-before-version: the v1.3.0 order, v1 schema first.
+    if sabotage == Sabotage::SchemaBeforeVersion && schema(doc.clone()).is_err() {
+        return Outcome::malformed("schema");
+    }
+    // 3. Version, before the v1 schema: any v other than 1 is not-checked without reading anything else.
+    if v != 1 {
+        return unsupported("unsupported-version");
+    }
     let Ok(m) = schema(doc) else {
         return Outcome::malformed("schema");
     };
-    // 3. Version.
-    if m.v != 1 {
-        return unsupported("unsupported-version");
-    }
     // 4. Origin and kid.
     let Some((origin, host)) = resource_origin(&req.resource) else {
         return Outcome::origin("origin-mismatch");
@@ -496,8 +547,13 @@ fn verify(
     }
     let suffix = format!("._x402key.{host}");
     let kid = m.kid.to_ascii_lowercase();
+    // Selector: one label of [a-z0-9_-]{1,63} after ASCII lowercasing, whole string, no trailing dot.
     match kid.strip_suffix(&suffix) {
-        Some(sel) if !sel.is_empty() && !sel.contains('.') => {}
+        Some(sel)
+            if (1..=63).contains(&sel.len())
+                && sel
+                    .bytes()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_' || c == b'-') => {}
         _ => return Outcome::origin("kid-outside-origin"),
     }
     // 5. Algorithm.
@@ -532,16 +588,19 @@ fn verify(
             _ => return Outcome::not_checked("no-key-record", proof_4524),
         },
         Some(rec) => {
-            // 7. Algorithm, key hash, signature.
+            // 7. Algorithm, then the key (bad-key / key-hash-mismatch), then the signature.
             if rec.alg != m.alg {
                 return Outcome::signature("alg-mismatch");
             }
             let key = match &rec.key {
                 KeyMaterial::K(k) => match b64url(k) {
                     Some(k) => k,
-                    None => return Outcome::signature("bad-signature"),
+                    None => return Outcome::signature("bad-key"),
                 },
                 KeyMaterial::H(h) => {
+                    let Some(h) = h.strip_prefix("sha256:").map(str::to_ascii_lowercase) else {
+                        return Outcome::signature("key-hash-mismatch");
+                    };
                     let Some(p) = m.pub_key.as_deref().and_then(b64url) else {
                         return Outcome::signature("key-hash-mismatch");
                     };
@@ -549,12 +608,20 @@ fn verify(
                         let _ = write!(acc, "{b:02x}");
                         acc
                     });
-                    if got != *h {
+                    if got != h {
                         return Outcome::signature("key-hash-mismatch");
                     }
                     p
                 }
             };
+            let key_len = if m.alg == "Ed25519" {
+                32
+            } else {
+                fips204::ml_dsa_65::PK_LEN
+            };
+            if key.len() != key_len {
+                return Outcome::signature("bad-key");
+            }
             let Some(sig) = b64url(&m.sig) else {
                 return Outcome::signature("bad-signature");
             };
@@ -634,6 +701,35 @@ impl Outcome {
     }
 }
 
+/// Combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add a
+/// mismatch; (3) verified and not-checked-cold-floor give verified; (4) everything else passes the #4524 result
+/// through, or keeps the table's binding without one. Rule 1 over a verified manifest is `binding-mismatch`;
+/// rollback and the accepted sequence are kept, so highest_seen is still updated.
+fn combine_4524(mut o: Outcome, proof_4524: Option<&str>, sabotage: Sabotage) -> Outcome {
+    if sabotage == Sabotage::ManifestOverrides4524 {
+        if o.outcome == "not-checked" {
+            if let Some(p) = proof_4524 {
+                o.binding = p.to_string();
+            }
+        }
+        return o;
+    }
+    let signed_ok = o.outcome == "verified" || o.outcome == "not-checked-cold-floor";
+    if proof_4524 == Some("mismatch") {
+        if signed_ok {
+            o.outcome = "binding-mismatch";
+        }
+        o.binding = "mismatch".into();
+    } else if o.outcome == "refused-rollback" || o.outcome == "excluded" {
+        o.binding = "mismatch".into();
+    } else if signed_ok {
+        o.binding = "verified".into();
+    } else if let Some(p) = proof_4524 {
+        o.binding = p.to_string();
+    }
+    o
+}
+
 // ---------------------------------------------------------------- vectors harness
 
 fn opt_i64(v: &serde_json::Value) -> Option<i64> {
@@ -675,14 +771,15 @@ fn run_step(
             .filter_map(|x| x.as_str().map(String::from))
             .collect()
     };
-    verify(
+    let got = verify(
         &request_of(&input["request"]),
         input["manifest_text"].as_str(),
         &dns,
         client,
         proof,
         sab,
-    )
+    );
+    combine_4524(got, proof, sab)
 }
 
 fn matches_expected(got: &Outcome, exp: &serde_json::Value) -> bool {
@@ -736,6 +833,8 @@ fn main() {
         "missing-key-as-min0" => Sabotage::MissingKeyAsMin0,
         "unverified-record-accuses" => Sabotage::UnverifiedRecordAccuses,
         "unsupported-accuses" => Sabotage::UnsupportedAccuses,
+        "manifest-overrides-4524" => Sabotage::ManifestOverrides4524,
+        "schema-before-version" => Sabotage::SchemaBeforeVersion,
         other => {
             eprintln!("unknown sabotage mode: {other}");
             std::process::exit(2);
