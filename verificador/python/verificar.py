@@ -263,6 +263,7 @@ def verify_sig(alg, pub, msg, sig):
 #   manifest-overrides-4524  v1.3.0 combining: only not-checked takes the #4524 result; every other manifest
 #                        outcome replaces it (so a refused manifest lifts a #4524 mismatch)
 #   schema-before-version    v1.3.0 order: applies the v1 schema before looking at v
+#   not-checked-resets-floor  a fetch that ends without passing steps 1-8 clears highest_seen (in a steps vector)
 SABOTAGE = os.environ.get("X402_SABOTAGE", "")
 FIELDS = ("outcome", "reason", "freshness", "binding", "rollback", "rollback_reason")
 
@@ -418,6 +419,8 @@ def run_vector(v):
         if "seq" in res:
             hs = client["highest_seen"]
             client["highest_seen"] = res["seq"] if hs is None else max(hs, res["seq"])
+        elif SABOTAGE == "not-checked-resets-floor":
+            client["highest_seen"] = None
         got = _pick(res)
         exp = v["expected"]["steps"][i]
         step_ok = (_same(got, exp) and client["highest_seen"] == exp["client_after"]["highest_seen"]

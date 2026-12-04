@@ -6,7 +6,7 @@ The proposal text is in [`PROPOSAL.md`](PROPOSAL.md).
 
 ## What the vectors cover
 
-There are 77 cases (v1.4.0, `schema_version: 2`); cases 1 to 41 are byte-identical to v1.3.0. Each one gives the manifest body, the DNS records, the client state and the expected result.
+There are 79 cases (v1.4.0, `schema_version: 2`); cases 1 to 41 are byte-identical to v1.3.0. Each one gives the manifest body, the DNS records, the client state and the expected result.
 
 ### Two fields, not one
 
@@ -61,6 +61,7 @@ Start from `input.client` and run each step in order. After a step whose `rollba
 - **A stripped record next to a valid #4524 proof** (`stripped-record-with-valid-4524-proof`): the key record is deleted, and a valid #4524 proof lists the same `payTo`. Expected: `binding: verified` (from #4524), `rollback: not-checked` (`no-key-record`), never refused.
 - **An unsupported `alg` or `v` next to a valid #4524 proof** (`unknown-alg-with-valid-4524-proof`, `unknown-version-with-valid-4524-proof`): the inputs of `unknown-alg` and `unknown-version`, plus a valid #4524 proof for the same `payTo`. Expected: `binding: verified` (from #4524), `rollback: not-checked` (`unsupported-alg` or `unsupported-version`), never refused. These close [`AMBIGUEDADES.md`](verificador/rust/AMBIGUEDADES.md) C3: before them, a verifier that accused on these paths whenever it had a #4524 result still passed every vector.
 - **The cold-to-warm transition** (`rollback-cold-then-warm`, three steps): a cold client accepts v7 as `not-checked-cold-floor` and records `highest_seen = 7`. A restored v5, with the DNS `min` lowered to 5, is then `refused-rollback` (`below-highest-seen`). Fetching v7 again gives `verified [warm]`.
+- **The floor survives a failed fetch** ([PROPOSAL.md, "Client state"](PROPOSAL.md#client-state); two steps each, from `highest_seen = 7`): `warm-not-checked-keeps-floor` strips the key record (`not-checked` / `no-key-record`) and `refused-fetch-keeps-floor` serves `{` (`refused-malformed`). `highest_seen` stays 7 in both, and the restored v5 with DNS `min` 5 is then `refused-rollback` (`below-highest-seen`).
 - **Signature, origin and key binding**, for both Ed25519 and ML-DSA-65 (deterministic mode).
 - **`complete=true` exclusion** versus `complete=false` not-listed.
 - **Parsing traps:**
@@ -88,40 +89,42 @@ Expected output (full run in [`verificador/resultados.txt`](verificador/resultad
 
 ```
 deterministic: identical
-node: 77/77 vectors reproduce the expected outcome
-python: 77/77 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-rust: 77/77 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+node: 79/79 vectors reproduce the expected outcome
+python: 79/79 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+rust: 79/79 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 ...
 sabotage collapse-rollback caught by the vectors (node fails exactly 4 cases: ...)
-sabotage missing-key-as-min0 caught by the vectors (node fails exactly 6 cases: ...)
-sabotage unverified-record-accuses caught by the vectors (node fails exactly 6 cases: ...)
+sabotage missing-key-as-min0 caught by the vectors (node fails exactly 7 cases: ...)
+sabotage unverified-record-accuses caught by the vectors (node fails exactly 7 cases: ...)
 sabotage unsupported-accuses caught by the vectors (node fails exactly 3 cases: ...)
 sabotage manifest-overrides-4524 caught by the vectors (node fails exactly 7 cases: ...)
 sabotage schema-before-version caught by the vectors (node fails exactly 3 cases: ...)
-(same six lines for python and rust)
+sabotage not-checked-resets-floor caught by the vectors (node fails exactly 3 cases: ...)
+(same seven lines for python and rust)
 collapse-rollback: identical (...)
 ...
-all checks passed: all three verifiers reproduce every vector, and all six sabotages fail exactly their cases
+all checks passed: all three verifiers reproduce every vector, and all seven sabotages fail exactly their cases
 ```
 
 ### Negative self-test
 
-The runner also proves the vectors catch six shortcuts. Each verifier has a sabotage mode, set with `X402_SABOTAGE` and never meant for real use:
+The runner also proves the vectors catch seven shortcuts. Each verifier has a sabotage mode, set with `X402_SABOTAGE` and never meant for real use:
 
 | Mode | The shortcut | Cases it must fail (exactly) |
 |---|---|---|
 | `collapse-rollback` | Flattens `rollback` into `binding`: a cold, DNS-only floor is reported as `verified` with rollback `checked` | `valid-v7-cold-dns-floor`, `rollback-v5-cold-min-lowered`, `complete-absent-excluded-cold`, `rollback-cold-then-warm` (step 1) |
-| `missing-key-as-min0` | Treats a missing key record as `min=0` and keeps going to step 10 | `rollback-v5-cold-no-floor` (gives `not-checked-cold-floor`), `rollback-v5-warm-no-floor` (gives `refused-rollback`), `no-key-record` (gives `verified`), `stripped-record-with-valid-4524-proof`, `record-duplicate-tag`, `record-two-valid` |
-| `unverified-record-accuses` | Counts a key record it couldn't verify against the `payTo` (`refused`) | the same six cases |
+| `missing-key-as-min0` | Treats a missing key record as `min=0` and keeps going to step 10 | `rollback-v5-cold-no-floor` (gives `not-checked-cold-floor`), `rollback-v5-warm-no-floor` (gives `refused-rollback`), `no-key-record` (gives `verified`), `stripped-record-with-valid-4524-proof`, `record-duplicate-tag`, `record-two-valid`, `warm-not-checked-keeps-floor` (step 1 gives `verified`) |
+| `unverified-record-accuses` | Counts a key record it couldn't verify against the `payTo` (`refused`) | the same seven cases |
 | `unsupported-accuses` | On an unsupported `v` or `alg`, overrides the client's #4524 result and counts the manifest against the `payTo` (`refused`). Without a #4524 result it behaves normally | `unknown-alg-with-valid-4524-proof`, `unknown-version-with-valid-4524-proof`, `v2-renamed-fields-with-valid-4524-proof` |
 | `manifest-overrides-4524` | Combines with #4524 the v1.3.0 way: only `not-checked` takes the #4524 result, so a refused manifest lifts a #4524 `mismatch` (D1) | the six D1 cases other than `excluded-with-valid-4524-proof`, plus `k-not-base64url-with-valid-4524-proof` (rule 4 as well) |
 | `schema-before-version` | Applies the v1 schema before looking at `v`, the v1.3.0 order (C1) | `v2-renamed-fields`, `v2-renamed-fields-with-valid-4524-proof`, `v2-minimal` |
+| `not-checked-resets-floor` | Clears `highest_seen` after a fetch that ends without passing steps 1 to 8 | `warm-not-checked-keeps-floor`, `refused-fetch-keeps-floor`, `rollback-cold-then-warm` (its step 2 is `refused-rollback`, so the floor is cleared and step 3 comes back cold) |
 
 The runner fails if a sabotaged verifier passes, if it fails any case other than the listed ones or misses one, or if the three verifiers don't fail exactly the same set of cases under a mode.
 
 ### The Rust verifier: is the text enough?
 
-[`verificador/rust`](verificador/rust) is a third verifier, written from the text of [`PROPOSAL.md`](PROPOSAL.md) before reading the other two. It has its own strict JSON parser and JCS, uses `ed25519-dalek` 2.2.0 (`verify_strict`) and `fips204` 0.4.6 for ML-DSA-65, and pins every dependency in `Cargo.lock`. It reproduces 77/77, and under each sabotage (`--sabotage=<mode>` or `X402_SABOTAGE`) it fails exactly the same cases as Node and Python.
+[`verificador/rust`](verificador/rust) is a third verifier, written from the text of [`PROPOSAL.md`](PROPOSAL.md) before reading the other two. It has its own strict JSON parser and JCS, uses `ed25519-dalek` 2.2.0 (`verify_strict`) and `fips204` 0.4.6 for ML-DSA-65, and pins every dependency in `Cargo.lock`. It reproduces 79/79, and under each sabotage (`--sabotage=<mode>` or `X402_SABOTAGE`) it fails exactly the same cases as Node and Python.
 
 Writing it surfaced the choices the text left open, listed in [`verificador/rust/AMBIGUEDADES.md`](verificador/rust/AMBIGUEDADES.md). v1.4.0 decides most of them (fractional seconds in `issued_at`, the number range, the size limit, the key record grammar, undecodable keys, version before schema, the selector grammar) and D1, each with vectors. Still open: how `asset` is compared, Ed25519 edge cases, IDN hosts, reason precedence, `pub` next to `k=`, and address length.
 

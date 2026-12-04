@@ -13,6 +13,7 @@ The decisions published in [x402-foundation/x402#4564 (comment 7405148434)](http
 - **B4/B3.** Step 7 is ordered `alg-mismatch`, `key-hash-mismatch` (also an `h=` without `pub` or not `sha256:`), `bad-key` (new reason: a `k=` that doesn't decode as base64url to 32 bytes for Ed25519 or 1,952 for ML-DSA-65), `bad-signature`.
 - **A1.** `issued_at` takes an optional fraction of 1 to 9 ASCII digits and must be a real calendar date. **A2.** Every number is an integer in 0..2^53−1, written without a sign. **A3.** At most 65,536 bytes; a larger body is `refused-malformed` with the new reason `too-large`, before parsing. **A6.** An ABNF for the key record: tag names case-insensitive, a repeated tag invalidates the record, `v=` anywhere, "exactly one" counts valid records only.
 - Every pattern is a whole-string ASCII match. The reason codes of the refusals are now listed in the outcomes table.
+- **New section "Client state".** `highest_seen` is persisted durably before the payment is signed, and shared by everything that signs for the same paying identity. A client that can't persist it is cold and MUST report `dns-only`. It is keyed by the origin of the fetched resource URL (never the body's `origin`), so `https://a.example.com` and `https://a.example.com:8443` have different floors and share the DNS record and `min`. It is per origin, not per network. Only steps 1 to 8 passing update it, and nothing lowers or clears it. Derived state, such as an exclusion set, MUST NOT be cached apart from its manifest. No earlier rule changes: step 6 and the update rule already gave these results.
 
 ### Fixed (verifiers)
 
@@ -22,16 +23,18 @@ The decisions published in [x402-foundation/x402#4564 (comment 7405148434)](http
 
 ### Added
 
-- 36 vectors, cases 42 to 77: D1 (7), C1 (7), C4 (5), B4/B3 (5), A1 (3), A2 (1), A3 (2), A6 (5) and `network-trailing-newline`. The ids are listed in `README.md`.
-- Sabotage `manifest-overrides-4524` (the v1.3.0 combining rule) in all three verifiers. It fails the six D1 vectors that change under the new rule (all but `excluded-with-valid-4524-proof`) and `k-not-base64url-with-valid-4524-proof`, which relies on rule 4 too: seven cases.
+- 38 vectors, cases 42 to 79: D1 (7), C1 (7), C4 (5), B4/B3 (5), A1 (3), A2 (1), A3 (2), A6 (5), `network-trailing-newline`, and the two "Client state" vectors. The ids are listed in `README.md`.
+- Cases 78 `warm-not-checked-keeps-floor` and 79 `refused-fetch-keeps-floor`, two-step vectors from a warm client (`highest_seen` 7). Step 1 is v7 with the key record stripped (`not-checked` / `no-key-record`), or `{` at the manifest path (`refused-malformed` / `invalid-json`); `highest_seen` stays 7. Step 2 serves the restored v5 with DNS `min` 5: `refused-rollback` / `below-highest-seen`.
+- Sabotage `manifest-overrides-4524` (the v1.3.0 combining rule) in all three verifiers. It fails the six D1 vectors that change under the new rule (all but `excluded-with-valid-4524-proof`) and `k-not-base64url-with-valid-4524-proof`, which relies on rule 4 too. Measured: it fails exactly seven cases, `malformed-with-4524-mismatch`, `bad-signature-with-4524-mismatch`, `origin-mismatch-with-4524-mismatch`, `not-listed-with-4524-mismatch`, `verified-with-4524-mismatch`, `bad-signature-with-valid-4524-proof` and `k-not-base64url-with-valid-4524-proof`.
 - Sabotage `schema-before-version` (the v1.3.0 order): fails exactly `v2-renamed-fields`, `v2-renamed-fields-with-valid-4524-proof` and `v2-minimal`.
+- Sabotage `not-checked-resets-floor` in all three verifiers: a fetch that ends without passing steps 1 to 8 clears `highest_seen`. It fails exactly three cases: the two new vectors and `rollback-cold-then-warm`, whose step 2 is a `refused-rollback`, which also doesn't pass step 8, so the floor is cleared there and step 3 comes back `not-checked-cold-floor` instead of `verified`.
 - `verificador/correr.sh` now requires every sabotage to fail **exactly** its listed cases, not just at least those, and the same set in all three verifiers.
 
 ### Results
 
-- 77 vectors; cases 1 to 41 byte-identical to v1.3.0 (no decision changes any of them).
-- Node: 77/77. Python: 77/77. Rust: 77/77.
-- Sabotage sets, identical in all three verifiers: `collapse-rollback` 4, `missing-key-as-min0` 6 and `unverified-record-accuses` 6 (each adds `record-duplicate-tag` and `record-two-valid`), `unsupported-accuses` 3 (adds `v2-renamed-fields-with-valid-4524-proof`), `manifest-overrides-4524` 7, `schema-before-version` 3.
+- 79 vectors; cases 1 to 41 byte-identical to v1.3.0 (no decision changes any of them), and cases 42 to 77 unchanged by the two "Client state" vectors.
+- Node: 79/79. Python: 79/79. Rust: 79/79.
+- Sabotage sets, identical in all three verifiers: `collapse-rollback` 4, `missing-key-as-min0` 7 and `unverified-record-accuses` 7 (each adds `record-duplicate-tag`, `record-two-valid` and `warm-not-checked-keeps-floor`, whose step 1 strips the key record), `unsupported-accuses` 3 (adds `v2-renamed-fields-with-valid-4524-proof`), `manifest-overrides-4524` 7, `schema-before-version` 3, `not-checked-resets-floor` 3.
 - Before the fixes, the v1.3.0 verifiers reproduced 59/77 (Node), 56/77 (Python) and 56/77 (Rust).
 
 ## v1.3.0 (2026-12-04)

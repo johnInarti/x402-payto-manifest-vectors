@@ -36,6 +36,8 @@ enum Sabotage {
     ManifestOverrides4524,
     /// v1.3.0 order: the v1 schema is applied before the version is looked at.
     SchemaBeforeVersion,
+    /// In a steps vector, a fetch that ends without passing steps 1 to 8 clears highest_seen.
+    NotCheckedResetsFloor,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -835,6 +837,7 @@ fn main() {
         "unsupported-accuses" => Sabotage::UnsupportedAccuses,
         "manifest-overrides-4524" => Sabotage::ManifestOverrides4524,
         "schema-before-version" => Sabotage::SchemaBeforeVersion,
+        "not-checked-resets-floor" => Sabotage::NotCheckedResetsFloor,
         other => {
             eprintln!("unknown sabotage mode: {other}");
             std::process::exit(2);
@@ -868,6 +871,8 @@ fn main() {
                 );
                 if let Some(seq) = got.accepted_sequence {
                     client.highest_seen = Some(client.highest_seen.map_or(seq, |h| h.max(seq)));
+                } else if sabotage == Sabotage::NotCheckedResetsFloor {
+                    client.highest_seen = None;
                 }
                 let e = &exp["steps"][i];
                 let want = client_of(&e["client_after"]);

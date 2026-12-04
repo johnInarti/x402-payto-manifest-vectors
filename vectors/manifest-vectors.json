@@ -2519,6 +2519,152 @@
         "rollback": "not-checked",
         "rollback_reason": "malformed"
       }
+    },
+    {
+      "id": "warm-not-checked-keeps-floor",
+      "description": "Warm client (highest_seen=7). The attacker strips the key record: v7 is not-checked (no-key-record), and highest_seen stays 7, neither updated nor reset. The attacker then restores the record with min=5 and serves v5: refused-rollback below-highest-seen.",
+      "credit": "PROPOSAL.md \"Client state\"",
+      "input": {
+        "client": {
+          "highest_seen": 7,
+          "pinned_floor": null
+        },
+        "steps": [
+          {
+            "request": {
+              "resource": "https://api.example.com/v1/forecast",
+              "network": "eip155:8453",
+              "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+              "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+            },
+            "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+            "dns": {}
+          },
+          {
+            "request": {
+              "resource": "https://api.example.com/v1/forecast",
+              "network": "eip155:8453",
+              "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+              "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+            },
+            "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+            "dns": {
+              "s1._x402key.api.example.com": [
+                "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=5"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "refused-rollback",
+        "reason": "below-highest-seen",
+        "freshness": null,
+        "binding": "mismatch",
+        "rollback": "refused",
+        "rollback_reason": "below-highest-seen",
+        "steps": [
+          {
+            "outcome": "not-checked",
+            "reason": "no-key-record",
+            "freshness": null,
+            "binding": "unchecked",
+            "rollback": "not-checked",
+            "rollback_reason": "no-key-record",
+            "client_after": {
+              "highest_seen": 7,
+              "pinned_floor": null
+            }
+          },
+          {
+            "outcome": "refused-rollback",
+            "reason": "below-highest-seen",
+            "freshness": null,
+            "binding": "mismatch",
+            "rollback": "refused",
+            "rollback_reason": "below-highest-seen",
+            "client_after": {
+              "highest_seen": 7,
+              "pinned_floor": null
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "refused-fetch-keeps-floor",
+      "description": "Warm client (highest_seen=7). The attacker serves \"{\" at the manifest path: refused-malformed, and highest_seen stays 7. The attacker then serves v5 with DNS min lowered to 5: refused-rollback below-highest-seen.",
+      "credit": "PROPOSAL.md \"Client state\"",
+      "input": {
+        "client": {
+          "highest_seen": 7,
+          "pinned_floor": null
+        },
+        "steps": [
+          {
+            "request": {
+              "resource": "https://api.example.com/v1/forecast",
+              "network": "eip155:8453",
+              "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+              "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+            },
+            "manifest_text": "{",
+            "dns": {
+              "s1._x402key.api.example.com": [
+                "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+              ]
+            }
+          },
+          {
+            "request": {
+              "resource": "https://api.example.com/v1/forecast",
+              "network": "eip155:8453",
+              "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+              "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+            },
+            "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+            "dns": {
+              "s1._x402key.api.example.com": [
+                "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=5"
+              ]
+            }
+          }
+        ]
+      },
+      "expected": {
+        "outcome": "refused-rollback",
+        "reason": "below-highest-seen",
+        "freshness": null,
+        "binding": "mismatch",
+        "rollback": "refused",
+        "rollback_reason": "below-highest-seen",
+        "steps": [
+          {
+            "outcome": "refused-malformed",
+            "reason": "invalid-json",
+            "freshness": null,
+            "binding": "malformed",
+            "rollback": "not-checked",
+            "rollback_reason": "malformed",
+            "client_after": {
+              "highest_seen": 7,
+              "pinned_floor": null
+            }
+          },
+          {
+            "outcome": "refused-rollback",
+            "reason": "below-highest-seen",
+            "freshness": null,
+            "binding": "mismatch",
+            "rollback": "refused",
+            "rollback_reason": "below-highest-seen",
+            "client_after": {
+              "highest_seen": 7,
+              "pinned_floor": null
+            }
+          }
+        ]
+      }
     }
   ]
 }

@@ -171,6 +171,7 @@ function addrEq(network, a, b) {
 //   manifest-overrides-4524  v1.3.0 combining: only not-checked takes the #4524 result; every other manifest
 //                        outcome replaces it (so a refused manifest lifts a #4524 mismatch)
 //   schema-before-version    v1.3.0 order: applies the v1 schema before looking at v
+//   not-checked-resets-floor  a fetch that ends without passing steps 1-8 clears highest_seen (in a steps vector)
 const SABOTAGE = process.env.X402_SABOTAGE ?? '';
 
 // Each return names both fields itself: `binding` (#4524 vocabulary) and `rollback` (+ rollback_reason).
@@ -278,7 +279,7 @@ function verifyManifest({ request, manifest_text, dns, client, payout_proof_4524
 }
 
 // Runs one vector. A `steps` vector carries client state: highest_seen = max(highest_seen, seq) after every
-// step that passed steps 1-8 (rollback checked or not-checked-cold-floor).
+// step that passed steps 1-8 (rollback checked or not-checked-cold-floor). Any other step leaves it alone.
 const FIELDS = ['outcome', 'reason', 'freshness', 'binding', 'rollback', 'rollback_reason'];
 const pick = (o) => Object.fromEntries(FIELDS.map((f) => [f, o[f] ?? null]));
 function same(got, exp) {
@@ -295,6 +296,7 @@ export function runVector(v) {
   v.input.steps.forEach((st, i) => {
     const res = verify({ ...st, client });
     if (res.seq !== undefined) client = { ...client, highest_seen: client.highest_seen == null ? res.seq : Math.max(client.highest_seen, res.seq) };
+    else if (SABOTAGE === 'not-checked-resets-floor') client = { ...client, highest_seen: null };
     got = pick(res);
     const exp = v.expected.steps[i];
     const stepOk = same(got, exp) && client.highest_seen === exp.client_after.highest_seen && client.pinned_floor === exp.client_after.pinned_floor;

@@ -431,6 +431,20 @@ add('record-valid-plus-broken', 'One valid record and one x402key1 record with n
 add('network-trailing-newline', 'Signed v7 whose entries carry network "eip155:8453\\n". CAIP-2 is a whole-string match: refused-malformed (schema).',
   { request: req(ADDR_CURRENT), manifest_text: text(manifest({ sequence: 7, entries: v7Entries.map((e) => ({ ...e, network: e.network + '\n' })) })), dns: dnsA(7), client: warm(7) }, ['refused-malformed', 'schema'], { credit: 'found while measuring C4 for x402-foundation/x402#4564 (Python reference verifier bug)' });
 
+// --- "Client state": only steps 1-8 passing update highest_seen, and nothing lowers or clears it. A fetch that stops
+// earlier leaves the floor where it was, so the attacker can't first erase it and then restore v5.
+const STATE = 'PROPOSAL.md "Client state"';
+addSteps('warm-not-checked-keeps-floor', 'Warm client (highest_seen=7). The attacker strips the key record: v7 is not-checked (no-key-record), and highest_seen stays 7, neither updated nor reset. The attacker then restores the record with min=5 and serves v5: refused-rollback below-highest-seen.',
+  warm(7), [
+    { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: {}, expected: ['not-checked', 'no-key-record'] },
+    { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), sequence: 5, expected: ['refused-rollback', 'below-highest-seen'] },
+  ], { credit: STATE });
+addSteps('refused-fetch-keeps-floor', 'Warm client (highest_seen=7). The attacker serves "{" at the manifest path: refused-malformed, and highest_seen stays 7. The attacker then serves v5 with DNS min lowered to 5: refused-rollback below-highest-seen.',
+  warm(7), [
+    { request: req(ADDR_CURRENT), manifest_text: '{', dns: dnsA(7), expected: ['refused-malformed', 'invalid-json'] },
+    { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), sequence: 5, expected: ['refused-rollback', 'below-highest-seen'] },
+  ], { credit: STATE });
+
 const out = {
   name: 'x402 signed payout manifest: test vectors',
   version: 1,
