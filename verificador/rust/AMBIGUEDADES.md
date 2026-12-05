@@ -234,3 +234,24 @@ Still open: A4, A5, A7, B1 (partly: the reasons are now listed in the outcomes t
   `manifest-overrides-4524` (the v1.3.0 rule) fails the first six of them, plus
   `k-not-base64url-with-valid-4524-proof`, which also relies on rule 4: seven cases, the same in all three
   verifiers. Cases 1 to 41 don't change, because the three that carry a #4524 result are all `not-checked`.
+
+### D2. A warm client's floor is bypassed when the key record can't be checked — open, planned for v1.5.0
+
+- Text (v1.4.0): a warm or pinned client whose fetch stops at step 6 or 7 (no key record, two records, a
+  duplicate tag, a swapped key, `alg-mismatch`, a bad `k=`, a wrong `h=`) gets `not-checked`, keeps
+  `highest_seen`, and `binding` passes the #4524 result through. A TXT writer controls all of these, so the
+  floor is skipped rather than reset. In cases 1 to 77, 70 are warm and 11 of those reach
+  `rollback: not-checked` this way, five of them in cases 1 to 41.
+- Proposed in [x402-foundation/x402#4564](https://github.com/x402-foundation/x402/issues/4564): keep the
+  outcome and `binding` exactly as today and set `rollback: refused` with reason `floor-unverifiable`
+  ("SHOULD NOT pay without confirmation"). It is a statement about the client's state, not about the
+  manifest or the `payTo`.
+- Conditions (zambodotdev, #4564):
+  - warm or pinned clients only; a cold client has no floor, so case 36 stays plain `not-checked`
+    (`no-key-record`);
+  - steps 6 and 7 only; steps 3 and 5 are body-side, a different attacker, and refusing there breaks
+    upgrades for no floor gain;
+  - the five changed vectors in cases 1 to 41 keep asserting `binding` separately, unchanged from today, and a
+    new sabotage that lets `floor-unverifiable` leak into a binding mismatch must fail by case id, with the
+    same discipline as `unverified-record-accuses`.
+- Not in v1.4.0: it changes agreed expectations in cases 1 to 41, so it lands as its own decided item.
