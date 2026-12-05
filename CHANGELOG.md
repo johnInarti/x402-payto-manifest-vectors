@@ -1,8 +1,10 @@
 # Changelog
 
-## v1.4.0 (unreleased)
+## v1.4.0 (2026-12-05)
 
-The decisions published in [x402-foundation/x402#4564 (comment 7405148434)](https://github.com/x402-foundation/x402/issues/4564#issuecomment-7405148434) on the open items of `AMBIGUEDADES.md`, plus the new D1. Not tagged yet: objections are welcome there first.
+The decisions published in [x402-foundation/x402#4564 (comment 7405148434)](https://github.com/x402-foundation/x402/issues/4564#issuecomment-7405148434) on the open items of `AMBIGUEDADES.md`, plus the new D1 and the "Client state" section. No objections were raised there. Besides the three verifiers in this repo, two independent implementations reproduce all 79 cases and stay at 41/41 on v1.3.0: x402-trust-guard (JavaScript, benmcalillycreative/x402-trust-board@c73eeca) and the Go verifier in x402-foundation/x402#4575.
+
+Still open: D2 in `AMBIGUEDADES.md` (a warm client's floor bypassed when the key record can't be checked), planned for v1.5.0 with its own vectors and sabotage. It changes no result in v1.4.0.
 
 ### Changed (rules in `PROPOSAL.md`)
 
