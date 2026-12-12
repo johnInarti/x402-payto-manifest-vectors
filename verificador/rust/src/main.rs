@@ -490,6 +490,28 @@ fn same_address(network: &str, a: &str, b: &str) -> bool {
     }
 }
 
+/// A4: the erc20 reference of an eip155 CAIP-19 asset is an EVM address, so it compares like `payTo` (all 40
+/// hex digits, case-insensitively) while the `eip155:<ref>` prefix compares byte-for-byte. Every other asset
+/// compares exact bytes: base58 and bech32 encodings are case-significant.
+fn same_asset(want: &str, got: &str) -> bool {
+    fn split(a: &str) -> Option<(&str, &str)> {
+        let (prefix, addr) = a.rsplit_once("/erc20:")?;
+        if !prefix.starts_with("eip155:") || addr.len() != 42 {
+            return None;
+        }
+        let hex = addr.strip_prefix("0x")?;
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        Some((prefix, hex))
+    }
+    want == got
+        || matches!(
+            (split(want), split(got)),
+            (Some((pa, ha)), Some((pb, hb))) if pa == pb && ha.eq_ignore_ascii_case(hb)
+        )
+}
+
 // ---------------------------------------------------------------- steps 1 to 10
 
 fn verify(
@@ -675,9 +697,10 @@ fn verify(
     let listed = m.entries.iter().any(|e| {
         e.network == req.network
             && same_address(&req.network, &e.address, &req.pay_to)
-            && e.asset
+            && e
+                .asset
                 .as_deref()
-                .is_none_or(|a| Some(a) == req.asset.as_deref())
+                .map_or(true, |a| req.asset.as_deref().is_some_and(|w| same_asset(w, a)))
     });
     let (outcome, binding) = match listed {
         true if cold => ("not-checked-cold-floor", "verified"),

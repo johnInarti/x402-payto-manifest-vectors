@@ -688,6 +688,66 @@
       }
     },
     {
+      "id": "asset-erc20-checksum",
+      "description": "Manifest spells the ERC-20 contract with an EIP-55 checksum; the 402 sends it lowercase. The erc20 address compares like payTo: verified.",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913\",\"network\":\"eip155:8453\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"vyLnVxsTJKUCVhHTBHElBqmydSoXvZPEI1u_3SxygICvOYBdQppGTHpGM_geav2cKExlG009mZsKpRyKsYU5Cw\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+          ]
+        },
+        "client": {
+          "highest_seen": 7,
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "verified",
+        "reason": null,
+        "freshness": "warm",
+        "binding": "verified",
+        "rollback": "checked",
+        "rollback_reason": null
+      }
+    },
+    {
+      "id": "asset-solana-case",
+      "description": "Manifest base58 token asset differs from the 402 asset in the case of one character. Base58 is case-significant, so exact bytes: not listed.",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+          "payTo": "Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt",
+          "asset": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":false,\"entries\":[{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"asset\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:ePjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"q9rrvALqqzxg2_YFs0-KxRgmhdA94gQHniNdJ3Jt8OPHA3Xfji-vVfoktd1itQYB9a6E2qkOBKkEzakR8cL3Aw\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+          ]
+        },
+        "client": {
+          "highest_seen": 7,
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "not-listed",
+        "reason": null,
+        "freshness": "warm",
+        "binding": "absent",
+        "rollback": "checked",
+        "rollback_reason": null
+      }
+    },
+    {
       "id": "duplicate-key",
       "description": "Duplicate \"sequence\" member. Parsers that keep the first or the last would disagree.",
       "input": {

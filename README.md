@@ -6,7 +6,7 @@ The proposal text is in [`PROPOSAL.md`](PROPOSAL.md).
 
 ## What the vectors cover
 
-There are 79 cases (v1.4.0, `schema_version: 2`); cases 1 to 41 are byte-identical to v1.3.0. Each one gives the manifest body, the DNS records, the client state and the expected result.
+There are 81 cases (`schema_version: 2`); the v1.4.0 cases and their expected values are unchanged, and cases 22 and 23 are the two A4 `asset` comparison cases (`asset-erc20-checksum`, `asset-solana-case`). Each one gives the manifest body, the DNS records, the client state and the expected result.
 
 ### Two fields, not one
 
@@ -89,9 +89,9 @@ Expected output (full run in [`verificador/resultados.txt`](verificador/resultad
 
 ```
 deterministic: identical
-node: 79/79 vectors reproduce the expected outcome
-python: 79/79 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-rust: 79/79 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+node: 81/81 vectors reproduce the expected outcome
+python: 81/81 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+rust: 81/81 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 ...
 sabotage collapse-rollback caught by the vectors (node fails exactly 4 cases: ...)
 sabotage missing-key-as-min0 caught by the vectors (node fails exactly 7 cases: ...)
@@ -124,7 +124,7 @@ The runner fails if a sabotaged verifier passes, if it fails any case other than
 
 ### The Rust verifier: is the text enough?
 
-[`verificador/rust`](verificador/rust) is a third verifier, written from the text of [`PROPOSAL.md`](PROPOSAL.md) before reading the other two. It has its own strict JSON parser and JCS, uses `ed25519-dalek` 2.2.0 (`verify_strict`) and `fips204` 0.4.6 for ML-DSA-65, and pins every dependency in `Cargo.lock`. It reproduces 79/79, and under each sabotage (`--sabotage=<mode>` or `X402_SABOTAGE`) it fails exactly the same cases as Node and Python.
+[`verificador/rust`](verificador/rust) is a third verifier, written from the text of [`PROPOSAL.md`](PROPOSAL.md) before reading the other two. It has its own strict JSON parser and JCS, uses `ed25519-dalek` 2.2.0 (`verify_strict`) and `fips204` 0.4.6 for ML-DSA-65, and pins every dependency in `Cargo.lock`. It reproduces 81/81, and under each sabotage (`--sabotage=<mode>` or `X402_SABOTAGE`) it fails exactly the same cases as Node and Python.
 
 Writing it surfaced the choices the text left open, listed in [`verificador/rust/AMBIGUEDADES.md`](verificador/rust/AMBIGUEDADES.md). v1.4.0 decides most of them (fractional seconds in `issued_at`, the number range, the size limit, the key record grammar, undecodable keys, version before schema, the selector grammar) and D1, each with vectors. Still open: how `asset` is compared, Ed25519 edge cases, IDN hosts, reason precedence, `pub` next to `k=`, and address length.
 
