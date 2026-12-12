@@ -237,6 +237,20 @@ def addr_eq(network, a, b):
     return a == b
 
 
+# A4: the erc20 reference of an eip155 CAIP-19 asset is an EVM address, so it compares like payTo (all 40 hex
+# digits, case-insensitively) while the eip155:<ref> prefix compares byte-for-byte. Every other asset compares
+# exact bytes: base58 and bech32 encodings are case-significant. fullmatch, not "$": "$" also matches before a
+# trailing newline (step 2 of the profile refuses that shape for every pattern).
+EIP155_ERC20 = re.compile(r"(eip155:[^/]+)/erc20:(0x[0-9a-fA-F]{40})")
+
+
+def asset_eq(want, got):
+    if want == got:
+        return True
+    a, b = EIP155_ERC20.fullmatch(want), EIP155_ERC20.fullmatch(got)
+    return a is not None and b is not None and a.group(1) == b.group(1) and a.group(2).lower() == b.group(2).lower()
+
+
 def verify_sig(alg, pub, msg, sig):
     if alg == "Ed25519":
         if not HAVE_ED25519:
@@ -386,9 +400,9 @@ def verify_manifest(inp):
             "rollback_reason": "no-independent-floor" if cold else None}
 
     # Step 10, membership.
-    want_asset = (req.get("asset") or "").lower()
+    want_asset = req.get("asset") or ""
     listed = any(e["network"] == req["network"] and addr_eq(e["network"], e["address"], req["payTo"])
-                 and ("asset" not in e or e["asset"].lower() == want_asset)
+                 and ("asset" not in e or asset_eq(want_asset, e["asset"]))
                  for e in m["entries"])
     if listed:
         return dict(base, outcome="not-checked-cold-floor" if cold else "verified", reason=None, binding="verified")

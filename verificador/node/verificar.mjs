@@ -162,6 +162,16 @@ function addrEq(network, a, b) {
   return a === b;
 }
 
+// A4: the erc20 reference of an eip155 CAIP-19 asset is an EVM address, so it compares like payTo (all 40 hex
+// digits, case-insensitively) while the eip155:<ref> prefix compares byte-for-byte. Every other asset compares
+// exact bytes: base58 and bech32 encodings are case-significant.
+const EIP155_ERC20 = /^(eip155:[^/]+)\/erc20:(0x[0-9a-fA-F]{40})$/;
+function assetEq(want, got) {
+  if (want === got) return true;
+  const a = EIP155_ERC20.exec(want), b = EIP155_ERC20.exec(got);
+  return a !== null && b !== null && a[1] === b[1] && a[2].toLowerCase() === b[2].toLowerCase();
+}
+
 // SABOTAGE (self-test only; never set in real use). The runner turns these on to prove the vectors catch them:
 //   collapse-rollback    flattens rollback into binding: a cold, DNS-only floor is reported as verified / checked
 //   missing-key-as-min0  treats a missing key record as "min=0": skips the signature and keeps walking to step 10
@@ -271,7 +281,7 @@ function verifyManifest({ request, manifest_text, dns, client, payout_proof_4524
 
   // Step 10, membership.
   const listed = m.entries.some((e) => e.network === request.network && addrEq(e.network, e.address, request.payTo)
-    && (e.asset === undefined || (request.asset ?? '').toLowerCase() === e.asset.toLowerCase()));
+    && (e.asset === undefined || assetEq(request.asset ?? '', e.asset)));
   const base = { freshness, rollback, rollback_reason, seq };
   if (listed) return { outcome: cold ? 'not-checked-cold-floor' : 'verified', reason: null, binding: 'verified', ...base };
   return m.complete ? { outcome: 'excluded', reason: null, binding: 'mismatch', ...base }

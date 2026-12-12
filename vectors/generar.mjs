@@ -174,6 +174,19 @@ add('lookalike-present-real', 'Control for the look-alike case: the real address
 add('zero-width-payto', 'payTo with a zero-width space inside: never matches a listed address.',
   { request: req(ADDR_CURRENT.slice(0, 20) + '​' + ADDR_CURRENT.slice(20)), manifest_text: text(m7), dns: dnsA(7), client: warm(7) }, ['excluded', null, 'warm']);
 
+// --- asset comparison (A4)
+// The erc20 reference of an eip155 CAIP-19 asset is an EVM address: case-insensitive over the 40 hex digits,
+// with the eip155:<ref> prefix byte-for-byte. Every other namespace compares exact bytes.
+const USDC_BASE_CHECKSUM = 'eip155:8453/erc20:0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
+const SOL_USDC = `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp/token:EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`;
+const SOL_USDC_CASE = SOL_USDC.replace('/token:EPj', '/token:ePj'); // base58, case-significant
+const mChecksum = manifest({ sequence: 7, entries: [{ network: BASE, address: ADDR_CURRENT, asset: USDC_BASE_CHECKSUM }] });
+add('asset-erc20-checksum', 'Manifest spells the ERC-20 contract with an EIP-55 checksum; the 402 sends it lowercase. The erc20 address compares like payTo: verified.',
+  { request: req(ADDR_CURRENT), manifest_text: text(mChecksum), dns: dnsA(7), client: warm(7) }, ['verified', null, 'warm']);
+const mSolCase = manifest({ sequence: 7, entries: [{ network: SOLANA, address: SOL, asset: SOL_USDC_CASE }], complete: false });
+add('asset-solana-case', 'Manifest base58 token asset differs from the 402 asset in the case of one character. Base58 is case-significant, so exact bytes: not listed.',
+  { request: req(SOL, SOLANA, SOL_USDC), manifest_text: text(mSolCase), dns: dnsA(7), client: warm(7) }, ['not-listed', null, 'warm']);
+
 // --- encoding
 const dupText = text(m7).replace('"sequence":7', '"sequence":7,"sequence":5');
 add('duplicate-key', 'Duplicate "sequence" member. Parsers that keep the first or the last would disagree.',
