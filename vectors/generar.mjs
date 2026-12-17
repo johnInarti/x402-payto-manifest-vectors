@@ -120,6 +120,18 @@ function twoFields(outcome, reason, freshness) {
 }
 const exp = (e) => twoFields(e[0], e[1] ?? null, e[2] ?? null);
 
+// v1.5.0, D2 ("Unverifiable floor" in PROPOSAL.md). A warm or pinned client (highest_seen or pinned_floor set) whose
+// fetch stops at step 6 (no valid key record) or step 7 (refused-signature) reports rollback refused with
+// rollback_reason floor-unverifiable. outcome, reason, freshness and binding are unchanged, so binding is still
+// combined with #4524 by rule 4 and never becomes a mismatch on this account. A cold client is unchanged (it has no
+// floor to protect), and steps 3 and 5 (unsupported v or alg) are unchanged. This is the generator's statement of
+// the rule; each verifier computes it on its own.
+function hasFloor(client) { return client.highest_seen != null || client.pinned_floor != null; }
+function stopsAtStep6or7(e) { return e.outcome === 'refused-signature' || (e.outcome === 'not-checked' && e.reason === 'no-key-record'); }
+function floorUnverifiable(e, client) {
+  return hasFloor(client) && stopsAtStep6or7(e) ? { ...e, rollback: 'refused', rollback_reason: 'floor-unverifiable' } : e;
+}
+
 const vectors = [];
 const add = (id, description, input, expected, extra = {}) => vectors.push({ id, description, ...extra, input, expected: exp(expected) });
 
@@ -218,7 +230,7 @@ add('unknown-version', 'v=2: a format this client does not know.',
 const VINA = 'vina (via zambodotdev, Colony thread)';
 add('rollback-v5-cold-no-floor', 'Restored v5 (lists the retired address) to a COLD client, and the key record at kid has been deleted. Step 6 stops: no key, so no signature was verified and no floor exists. A missing record is not min=0; reporting not-checked-cold-floor here would claim a verified signature that never happened.',
   { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: {}, client: cold }, ['not-checked', 'no-key-record'], { credit: VINA });
-add('rollback-v5-warm-no-floor', 'The same strip against a WARM client that has seen v7. Still not-checked / no-key-record: the signature cannot be checked, so the manifest\'s own sequence cannot be trusted to refuse it either, and the payTo is never reported as verified.',
+add('rollback-v5-warm-no-floor', 'The same strip against a WARM client that has seen v7. Still not-checked / no-key-record: the signature cannot be checked, so the manifest\'s own sequence cannot be trusted to refuse it either, and the payTo is never reported as verified. Since v1.5.0 (D2) the client\'s floor is what cannot be checked: rollback refused (floor-unverifiable), outcome and binding unchanged.',
   { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: {}, client: warm(7) }, ['not-checked', 'no-key-record'], { credit: VINA });
 
 // --- multi-step: the cold -> warm transition (client state carried between fetches)
@@ -228,7 +240,7 @@ add('rollback-v5-warm-no-floor', 'The same strip against a WARM client that has 
 function addSteps(id, description, client, steps, extra = {}) {
   let state = { ...client };
   const expSteps = steps.map((st) => {
-    const e = exp(st.expected);
+    const e = floorUnverifiable(exp(st.expected), state);
     if (e.rollback === 'checked' || e.rollback === 'not-checked-cold-floor') {
       state = { ...state, highest_seen: state.highest_seen == null ? st.sequence : Math.max(state.highest_seen, st.sequence) };
     }
@@ -326,7 +338,7 @@ addD1('not-listed-with-4524-mismatch', 'Valid complete=false manifest that does 
   'incomplete-absent-not-listed', 'mismatch');
 addD1('verified-with-4524-mismatch', 'Valid v7 that lists the payTo to a warm client, while #4524 reports mismatch (for example an address #4524 still holds). Rule 1 overrides the verified manifest: outcome binding-mismatch, binding mismatch, rollback checked, and highest_seen is updated.',
   'valid-v7-warm', 'mismatch');
-addD1('bad-signature-with-valid-4524-proof', 'Tampered manifest (bad signature) next to a valid #4524 proof for the same payTo. refused-signature decides as if absent: binding passes #4524 through (verified), rollback not-checked (rule 4).',
+addD1('bad-signature-with-valid-4524-proof', 'Tampered manifest (bad signature) next to a valid #4524 proof for the same payTo. refused-signature decides as if absent: binding passes #4524 through (verified, rule 4). The client is warm, so since v1.5.0 (D2) rollback is refused (floor-unverifiable).',
   'tampered-entry', 'verified');
 addD1('excluded-with-valid-4524-proof', 'Valid complete=true manifest that does not list the payTo, next to a #4524 proof that verifies it. A verified record that excludes is positive evidence: binding mismatch (rule 2).',
   'complete-absent-excluded', 'verified');
@@ -434,7 +446,7 @@ add('network-trailing-newline', 'Signed v7 whose entries carry network "eip155:8
 // --- "Client state": only steps 1-8 passing update highest_seen, and nothing lowers or clears it. A fetch that stops
 // earlier leaves the floor where it was, so the attacker can't first erase it and then restore v5.
 const STATE = 'PROPOSAL.md "Client state"';
-addSteps('warm-not-checked-keeps-floor', 'Warm client (highest_seen=7). The attacker strips the key record: v7 is not-checked (no-key-record), and highest_seen stays 7, neither updated nor reset. The attacker then restores the record with min=5 and serves v5: refused-rollback below-highest-seen.',
+addSteps('warm-not-checked-keeps-floor', 'Warm client (highest_seen=7). The attacker strips the key record: v7 is not-checked (no-key-record), rollback refused (floor-unverifiable) since v1.5.0 (D2), and highest_seen stays 7, neither updated nor reset. The attacker then restores the record with min=5 and serves v5: refused-rollback below-highest-seen.',
   warm(7), [
     { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: {}, expected: ['not-checked', 'no-key-record'] },
     { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), sequence: 5, expected: ['refused-rollback', 'below-highest-seen'] },
@@ -445,11 +457,31 @@ addSteps('refused-fetch-keeps-floor', 'Warm client (highest_seen=7). The attacke
     { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), sequence: 5, expected: ['refused-rollback', 'below-highest-seen'] },
   ], { credit: STATE });
 
+// ================================================================================================
+// v1.5.0: D2, a warm or pinned client's floor when the key record can't be checked (AMBIGUEDADES.md D2).
+// Cases 1 to 79 keep their inputs; the cases the rule changes (warm or pinned, stopped at step 6 or 7) change only
+// rollback and rollback_reason, in the pass below. Everything after this point is appended.
+// ================================================================================================
+const D2 = 'AMBIGUEDADES.md D2 (v1.5.0), conditions by zambodotdev in x402-foundation/x402#4564; the (i)/(ii)/(iii) split by Raymond Chang, Codebat Technologies Inc.';
+add('floor-unverifiable-warm-with-valid-4524-proof', 'Warm client (highest_seen=7). The key record at kid is deleted and v7 lists the payTo, which a valid #4524 proof also lists. Step 6 stops: outcome not-checked (no-key-record) and binding verified from #4524, unchanged (rule 4). The client has a floor it cannot check: rollback refused (floor-unverifiable). Stripping the record never makes a valid payTo look wrong.',
+  with4524({ request: req(ADDR_CURRENT), manifest_text: text(m7), dns: {}, client: warm(7) }, 'verified'), ['not-checked', 'no-key-record'], { credit: D2 });
+add('floor-unverifiable-pinned-no-key-record', 'Cold client with an independent pinned floor of 7 (no highest_seen). The restored v5 is served and the key record is deleted. Step 6 stops: not-checked (no-key-record), binding unchecked; a pinned floor is a floor, so rollback refused (floor-unverifiable).',
+  { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: {}, client: pinned(7) }, ['not-checked', 'no-key-record'], { credit: D2 });
+add('floor-unverifiable-pinned-bad-key-with-valid-4524-proof', 'Pinned client (pinned_floor=7). The key record carries a k= in standard base64 (step 7, bad-key), and a valid #4524 proof lists the payTo. refused-signature (bad-key), binding verified from #4524 (rule 4), rollback refused (floor-unverifiable).',
+  with4524({ request: req(ADDR_CURRENT), manifest_text: text(m7), dns: { [KID_A]: [recAk(kStd)] }, client: pinned(7) }, 'verified'), ['refused-signature', 'bad-key'], { credit: D2 });
+add('cold-bad-key-with-valid-4524-proof', 'Guard: the same bad k= and valid #4524 proof to a COLD client. A cold client has no floor to protect, so step 7 stays rollback not-checked (signature-not-verified), binding verified (rule 4).',
+  with4524({ request: req(ADDR_CURRENT), manifest_text: text(m7), dns: { [KID_A]: [recAk(kStd)] }, client: cold }, 'verified'), ['refused-signature', 'bad-key'], { credit: D2 });
+// The add() calls above still need rule 4 for binding (add() does not combine with #4524).
+for (const v of vectors.slice(-4)) v.expected = combine4524(v.expected, v.input.payout_proof_4524);
+
+// D2 over every single-shot vector (steps vectors apply it per step in addSteps).
+for (const v of vectors) if (!v.input.steps) v.expected = floorUnverifiable(v.expected, v.input.client);
+
 const out = {
   name: 'x402 signed payout manifest: test vectors',
   version: 1,
   schema_version: 2,
-  release: '1.4.0',
+  release: '1.5.0',
   generated_by: 'research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)',
   signing_input: 'UTF-8("x402-payto-manifest:v1\\n") || JCS(manifest without "sig")',
   notes: [
@@ -459,12 +491,13 @@ const out = {
     'dns maps a TXT owner name to its records, each already joined from its character strings. A name not in the map has no TXT records.',
     'client.highest_seen is the highest sequence this client has verified for the origin; client.pinned_floor is a floor obtained independently of the origin (config, witness, out of band).',
     'schema_version 2: every expected result asserts two fields that must not be flattened. binding = the #4524 outcome for the payTo binding, in #4524 vocabulary (verified | mismatch | malformed | absent | unchecked). rollback = checked | not-checked-cold-floor | refused | not-checked, with rollback_reason. outcome, reason and freshness are kept from schema_version 1.',
-    'not-checked-cold-floor is reachable only after the signature verified. A missing or invalid key record is rollback not-checked (no-key-record), never min=0.',
+    'not-checked-cold-floor is reachable only after the signature verified. A missing or invalid key record is never min=0: rollback not-checked (no-key-record) for a cold client, refused (floor-unverifiable) for a warm or pinned one (v1.5.0, D2).',
     'A vector whose input has `steps` runs each step in order from input.client, carrying client state: highest_seen = max(highest_seen, sequence) after a step whose rollback is checked or not-checked-cold-floor. expected.steps[i] holds each step result plus client_after; the top-level expected fields repeat the last step.',
-    'input.payout_proof_4524 (optional) is the #4524 outcome the client obtained for the plain payout proof. When the manifest outcome is not-checked (no valid key record, unsupported alg or version), the manifest adds nothing and binding is that #4524 outcome; without the field it is unchecked. Never refused: an unverifiable record does not count against the payTo (open question 1, resolved in x402-foundation/x402#4564).',
+    'input.payout_proof_4524 (optional) is the #4524 outcome the client obtained for the plain payout proof. When the manifest outcome is not-checked (no valid key record, unsupported alg or version), the manifest adds nothing and binding is that #4524 outcome; without the field it is unchecked. Never a mismatch: an unverifiable record does not count against the payTo (open question 1, resolved in x402-foundation/x402#4564). Since v1.5.0 a warm or pinned client stopped at step 6 or 7 reports rollback refused (floor-unverifiable), with binding unchanged (D2).',
     'rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564.',
     'v1.4.0, combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add a mismatch; (3) verified and not-checked-cold-floor give verified; (4) every other outcome passes input.payout_proof_4524 through, or the binding of the outcomes table when there is none. When rule 1 overrides a manifest that verified, the outcome is binding-mismatch (rollback checked or not-checked-cold-floor; highest_seen is still updated).',
     'v1.4.0: step 2 is strict JSON, at most 65,536 bytes (larger is refused-malformed, reason too-large, before parsing) and an integer v; step 3 (v other than 1: not-checked) runs before the v1 schema. Key records follow the ABNF in PROPOSAL.md. A k= that does not decode to the key length is refused-signature (bad-key). Cases 1 to 41 are byte-identical to v1.3.0.',
+    'v1.5.0, D2: a client with a floor (highest_seen or pinned_floor) whose fetch stops at step 6 (no valid key record) or step 7 (refused-signature) reports rollback refused, rollback_reason floor-unverifiable. outcome, reason, freshness and binding are unchanged (binding still follows rule 4, never a mismatch on this account). A cold client and steps 3 and 5 are unchanged. Only rollback and rollback_reason change in cases 1 to 79 (plus the description of three of them); cases 80 to 83 are new.',
   ],
   keys: [A, B, C, D].map((k) => ({ name: k.name, alg: k.alg, seed_label: label(k.name), seed_hex: k.seed_hex, public_key_b64url: b64u(k.pub), public_key_sha256: hex(sha(k.pub)) })),
   vectors,

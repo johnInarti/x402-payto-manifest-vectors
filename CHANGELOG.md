@@ -1,5 +1,40 @@
 # Changelog
 
+## v1.5.0 (unreleased)
+
+D2 from `AMBIGUEDADES.md`: a warm or pinned client's floor when the key record can't be checked. The framing is the (i)/(ii)/(iii) split of a sequence floor by Raymond Chang, Codebat Technologies Inc.: (i) a fresh, durable floor, (ii) a version bound to the signed object, (iii) every path consults the floor. D2 is the (iii) failure: up to v1.4.0 a client that already held a valid floor never got to enforce it when its fetch stopped at step 6 or 7. The relaxation-authority idea is not part of this release.
+
+### Changed (rules in `PROPOSAL.md`)
+
+- **D2, new section "Unverifiable floor".** A client with `highest_seen` or `pinned_floor` whose fetch stops at step 6 (no valid key record) or step 7 (`refused-signature`) reports `rollback: refused` with the new `rollback_reason` `floor-unverifiable`, and SHOULD NOT pay without confirmation. `outcome`, `reason`, `freshness` and `binding` don't change, so `binding` still follows rule 4 of "Combining with #4524" and stripping the record can't make a valid `payTo` look wrong. A cold client is unchanged (it has no floor to protect; case 36 stays plain `not-checked` / `no-key-record`). Steps 3 and 5 (unsupported `v` or `alg`) are body-side and unchanged. `highest_seen` is not updated, as before.
+- Steps 6 and 7, the `rollback` field, the outcomes table (rows `refused-signature` and `not-checked`), "Combining with #4524" (the rules read the outcome, so `floor-unverifiable` adds no mismatch) and "Unverifiable key records" say so.
+
+### Changed (vectors)
+
+Cases 1 to 79 keep their inputs. 17 of them, every warm fetch that stops at step 6 or 7, change only `rollback` (`not-checked` → `refused`) and `rollback_reason` (`no-key-record` or `signature-not-verified` → `floor-unverifiable`). `outcome`, `reason`, `freshness` and `binding` are unchanged in all of them.
+
+- Step 6 (`no-key-record`): 13 `no-key-record`, 37 `rollback-v5-warm-no-floor`, 74 `record-duplicate-tag`, 75 `record-two-valid`, and step 1 of 78 `warm-not-checked-keeps-floor` (its final result, step 2, is unchanged).
+- Step 7 (`refused-signature`): 9 `tampered-entry`, 10 `wrong-key`, 14 `alg-mismatch`, 32 `mldsa65-key-hash-mismatch`, 33 `mldsa65-tampered`, 43 `bad-signature-with-4524-mismatch`, 47 `bad-signature-with-valid-4524-proof`, 61 `k-not-base64url`, 62 `k-wrong-length`, 63 `h-without-pub`, 64 `h-not-sha256`, 65 `k-not-base64url-with-valid-4524-proof`.
+- The descriptions of 37, 47 and 78 now say so. Every other case in 1 to 79 is byte-identical to v1.4.0, including the cold 36 `rollback-v5-cold-no-floor` and 39 `stripped-record-with-valid-4524-proof`, and the warm step-3 and step-5 cases (34, 35, 40, 41, 49 to 51).
+- Seven of the changed cases are in 1 to 41, not the five the D2 note in `AMBIGUEDADES.md` counted: applied by step, the rule also covers step-7 cases with a tampered body and `h-without-pub`. A verifier can't tell a tampered body from a swapped key (both are `bad-signature`), so the rule covers all of step 7.
+
+### Added
+
+- Four vectors, cases 80 to 83: `floor-unverifiable-warm-with-valid-4524-proof` (warm, key record stripped, `payTo` valid under #4524: `binding: verified`, `rollback: refused` / `floor-unverifiable`), `floor-unverifiable-pinned-no-key-record` (pinned floor, step 6), `floor-unverifiable-pinned-bad-key-with-valid-4524-proof` (pinned floor, step 7, `binding: verified`) and the cold guard `cold-bad-key-with-valid-4524-proof` (cold, step 7: `rollback: not-checked`).
+- Four sabotages in all three verifiers:
+  - `floor-unverifiable-accuses` lets `floor-unverifiable` leak into a `binding` mismatch. It fails exactly 19 cases: the 20 below except `bad-signature-with-4524-mismatch`, whose `binding` is already #4524's `mismatch`. Its own case is `floor-unverifiable-warm-with-valid-4524-proof`.
+  - `floor-skipped` is the v1.4.0 behaviour. It fails exactly 20 cases: the 17 changed ones and the three new warm or pinned ones.
+  - `floor-unverifiable-cold` applies the rule to a cold client. It fails exactly 3: `rollback-v5-cold-no-floor` (case 36), `stripped-record-with-valid-4524-proof` and `cold-bad-key-with-valid-4524-proof`.
+  - `floor-unverifiable-body-side` applies the rule at steps 3 and 5. It fails exactly 7: `unknown-alg`, `unknown-version`, `unknown-alg-with-valid-4524-proof`, `unknown-version-with-valid-4524-proof`, `v2-renamed-fields`, `v2-renamed-fields-with-valid-4524-proof`, `v2-minimal`.
+- The new vectors join three existing sabotage sets: `missing-key-as-min0` and `unverified-record-accuses` also fail `floor-unverifiable-warm-with-valid-4524-proof` and `floor-unverifiable-pinned-no-key-record` (9 cases each), and `manifest-overrides-4524` also fails `floor-unverifiable-pinned-bad-key-with-valid-4524-proof` and `cold-bad-key-with-valid-4524-proof` (9 cases).
+
+### Results
+
+- 83 vectors, `release` 1.5.0, `schema_version` still 2 (the shape is the same; a new `rollback_reason` value, as v1.4.0 added the `binding-mismatch` outcome without a bump).
+- Node: 83/83. Python: 83/83. Rust: 83/83.
+- Sabotage sets, identical in all three verifiers: `collapse-rollback` 4, `missing-key-as-min0` 9, `unverified-record-accuses` 9, `unsupported-accuses` 3, `manifest-overrides-4524` 9, `schema-before-version` 3, `not-checked-resets-floor` 3, `floor-skipped` 20, `floor-unverifiable-accuses` 19, `floor-unverifiable-cold` 3, `floor-unverifiable-body-side` 7.
+- The v1.4.0 verifiers reproduce 63/83 (Node, Python and Rust alike): they fail exactly the `floor-skipped` set.
+
 ## v1.4.0 (2026-12-05)
 
 The decisions published in [x402-foundation/x402#4564 (comment 7405148434)](https://github.com/x402-foundation/x402/issues/4564#issuecomment-7405148434) on the open items of `AMBIGUEDADES.md`, plus the new D1 and the "Client state" section. No objections were raised there. Besides the three verifiers in this repo, two independent implementations reproduce all 79 cases and stay at 41/41 on v1.3.0: x402-trust-guard (JavaScript, benmcalillycreative/x402-trust-board@c73eeca) and the Go verifier in x402-foundation/x402#4575.

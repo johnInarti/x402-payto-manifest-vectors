@@ -15,6 +15,9 @@ together with a new item, D1, found while measuring them. Each is marked **Resol
 vectors that pin it. `PROPOSAL.md` carries the rules; the three verifiers implement them and reproduce 77/77.
 Still open: A4, A5, A7, B1 (partly: the reasons are now listed in the outcomes table), B2, B5, C5.
 
+**v1.5.0.** D2 is resolved: new section "Unverifiable floor" in `PROPOSAL.md`, 17 changed cases, 4 new vectors and four
+sabotages, all three verifiers at 83/83 (see D2 below).
+
 "Refs" means the Node and Python verifiers, which follow the same choices unless noted.
 
 ## A. Choices that change the outcome, not only the reason
@@ -235,7 +238,7 @@ Still open: A4, A5, A7, B1 (partly: the reasons are now listed in the outcomes t
   `k-not-base64url-with-valid-4524-proof`, which also relies on rule 4: seven cases, the same in all three
   verifiers. Cases 1 to 41 don't change, because the three that carry a #4524 result are all `not-checked`.
 
-### D2. A warm client's floor is bypassed when the key record can't be checked — open, planned for v1.5.0
+### D2. A warm client's floor is bypassed when the key record can't be checked — resolved in v1.5.0
 
 - Text (v1.4.0): a warm or pinned client whose fetch stops at step 6 or 7 (no key record, two records, a
   duplicate tag, a swapped key, `alg-mismatch`, a bad `k=`, a wrong `h=`) gets `not-checked`, keeps
@@ -255,3 +258,22 @@ Still open: A4, A5, A7, B1 (partly: the reasons are now listed in the outcomes t
     new sabotage that lets `floor-unverifiable` leak into a binding mismatch must fail by case id, with the
     same discipline as `unverified-record-accuses`.
 - Not in v1.4.0: it changes agreed expectations in cases 1 to 41, so it lands as its own decided item.
+- **Resolved (v1.5.0)**, new section "Unverifiable floor" in `PROPOSAL.md`. The framing is Raymond Chang's
+  (Codebat Technologies Inc.) split of a sequence floor into (i) a fresh, durable floor, (ii) a version bound to the
+  signed object and (iii) every path consulting the floor; D2 is the (iii) failure. A client with `highest_seen` or
+  `pinned_floor` whose fetch stops at step 6 or step 7 reports `rollback: refused` (`floor-unverifiable`), SHOULD NOT
+  pay without confirmation; `outcome`, `reason`, `freshness` and `binding` are unchanged. Cold clients and steps 3
+  and 5 are unchanged. The relaxation-authority idea is not part of v1.5.0.
+- **Count corrected.** The note above counted 11 changed cases in 1 to 77, five of them in 1 to 41. Applied by step,
+  the rule changes 16 single-shot cases in 1 to 77, seven of them in 1 to 41 (`tampered-entry`, `wrong-key`,
+  `no-key-record`, `alg-mismatch`, `mldsa65-key-hash-mismatch`, `mldsa65-tampered`, `rollback-v5-warm-no-floor`),
+  plus step 1 of case 78: 17 in all. The note had left out the step-7 cases whose body was tampered
+  (`tampered-entry`, `mldsa65-tampered`, `bad-signature-with-4524-mismatch`, `bad-signature-with-valid-4524-proof`)
+  and `h-without-pub`. A verifier can't tell a tampered body from a swapped key: both are `bad-signature` at step 7,
+  so the rule has to cover all of step 7, or a TXT writer who swaps `k=` still skips the floor.
+- Vectors: the 17 changed cases (only `rollback` and `rollback_reason`; three descriptions updated), plus
+  `floor-unverifiable-warm-with-valid-4524-proof`, `floor-unverifiable-pinned-no-key-record`,
+  `floor-unverifiable-pinned-bad-key-with-valid-4524-proof` and the cold guard `cold-bad-key-with-valid-4524-proof`.
+  Sabotages, the same sets in all three verifiers: `floor-unverifiable-accuses` (the leak into a binding mismatch, 19
+  cases), `floor-skipped` (the v1.4.0 behaviour, 20), `floor-unverifiable-cold` (3, including case 36) and
+  `floor-unverifiable-body-side` (7).

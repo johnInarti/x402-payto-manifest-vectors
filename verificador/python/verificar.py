@@ -264,6 +264,10 @@ def verify_sig(alg, pub, msg, sig):
 #                        outcome replaces it (so a refused manifest lifts a #4524 mismatch)
 #   schema-before-version    v1.3.0 order: applies the v1 schema before looking at v
 #   not-checked-resets-floor  a fetch that ends without passing steps 1-8 clears highest_seen (in a steps vector)
+#   floor-skipped        v1.4.0 behaviour: a warm or pinned client stopped at step 6 or 7 keeps rollback not-checked (D2)
+#   floor-unverifiable-accuses  lets floor-unverifiable leak into binding: reports binding mismatch for it (D2)
+#   floor-unverifiable-cold     applies floor-unverifiable to a cold client too, which has no floor (D2)
+#   floor-unverifiable-body-side  applies floor-unverifiable at steps 3 and 5 too (unsupported v or alg) (D2)
 SABOTAGE = os.environ.get("X402_SABOTAGE", "")
 FIELDS = ("outcome", "reason", "freshness", "binding", "rollback", "rollback_reason")
 
@@ -272,7 +276,7 @@ def verify(inp):
     """Combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add
     a mismatch; (3) verified and not-checked-cold-floor give verified; (4) everything else passes the #4524 result
     through, or keeps the table's binding without one. Rule 1 over a verified manifest is binding-mismatch."""
-    res = verify_manifest(inp)
+    res = floor_unverifiable(verify_manifest(inp), inp["client"])
     p = inp.get("payout_proof_4524")
     if SABOTAGE == "manifest-overrides-4524":
         if res["outcome"] == "not-checked" and p is not None:
@@ -289,6 +293,25 @@ def verify(inp):
         res["binding"] = "verified"
     elif p is not None:
         res["binding"] = p
+    if SABOTAGE == "floor-unverifiable-accuses" and res["rollback_reason"] == "floor-unverifiable":
+        res["binding"] = "mismatch"
+    return res
+
+
+def floor_unverifiable(res, client):
+    """D2 (v1.5.0, PROPOSAL.md "Unverifiable floor"): a client with a floor (highest_seen or pinned_floor) whose
+    fetch stopped at step 6 (no valid key record) or step 7 (refused-signature) can't enforce that floor, so it
+    reports rollback refused / floor-unverifiable. outcome, reason and binding are left alone: it is a statement
+    about the client's state, never evidence against the payTo. Cold clients and steps 3 and 5 are unchanged."""
+    if SABOTAGE == "floor-skipped":
+        return res
+    has_floor = (client.get("highest_seen") is not None or client.get("pinned_floor") is not None
+                 or SABOTAGE == "floor-unverifiable-cold")
+    step6 = res["outcome"] == "not-checked" and res["reason"] == "no-key-record"
+    step7 = res["outcome"] == "refused-signature"
+    step3or5 = res["outcome"] == "not-checked" and res["reason"] in ("unsupported-version", "unsupported-alg")
+    if has_floor and (step6 or step7 or (SABOTAGE == "floor-unverifiable-body-side" and step3or5)):
+        return dict(res, rollback="refused", rollback_reason="floor-unverifiable")
     return res
 
 

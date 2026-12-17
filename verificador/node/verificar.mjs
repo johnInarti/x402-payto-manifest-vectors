@@ -172,6 +172,10 @@ function addrEq(network, a, b) {
 //                        outcome replaces it (so a refused manifest lifts a #4524 mismatch)
 //   schema-before-version    v1.3.0 order: applies the v1 schema before looking at v
 //   not-checked-resets-floor  a fetch that ends without passing steps 1-8 clears highest_seen (in a steps vector)
+//   floor-skipped        v1.4.0 behaviour: a warm or pinned client stopped at step 6 or 7 keeps rollback not-checked (D2)
+//   floor-unverifiable-accuses  lets floor-unverifiable leak into binding: reports binding mismatch for it (D2)
+//   floor-unverifiable-cold     applies floor-unverifiable to a cold client too, which has no floor (D2)
+//   floor-unverifiable-body-side  applies floor-unverifiable at steps 3 and 5 too (unsupported v or alg) (D2)
 const SABOTAGE = process.env.X402_SABOTAGE ?? '';
 
 // Each return names both fields itself: `binding` (#4524 vocabulary) and `rollback` (+ rollback_reason).
@@ -182,7 +186,7 @@ const SABOTAGE = process.env.X402_SABOTAGE ?? '';
 // mismatch; (3) verified and not-checked-cold-floor give verified; (4) everything else passes the #4524 result
 // through, or keeps the table's binding without one. Rule 1 over a verified manifest is binding-mismatch.
 export function verify(input) {
-  const res = verifyManifest(input);
+  const res = floorUnverifiable(verifyManifest(input), input.client);
   const p = input.payout_proof_4524;
   if (SABOTAGE === 'manifest-overrides-4524') {
     if (res.outcome === 'not-checked' && p != null) res.binding = p;
@@ -195,6 +199,23 @@ export function verify(input) {
   } else if (res.outcome === 'refused-rollback' || res.outcome === 'excluded') res.binding = 'mismatch';
   else if (signedOk) res.binding = 'verified';
   else if (p != null) res.binding = p;
+  if (SABOTAGE === 'floor-unverifiable-accuses' && res.rollback_reason === 'floor-unverifiable') res.binding = 'mismatch';
+  return res;
+}
+
+// D2 (v1.5.0, PROPOSAL.md "Unverifiable floor"): a client with a floor (highest_seen or pinned_floor) whose fetch
+// stopped at step 6 (no valid key record) or step 7 (refused-signature) can't enforce that floor. It reports
+// rollback refused / floor-unverifiable. outcome, reason and binding stay as they are: this is a statement about
+// the client's state, never evidence against the payTo. A cold client has no floor; steps 3 and 5 are body-side.
+function floorUnverifiable(res, client) {
+  if (SABOTAGE === 'floor-skipped') return res;
+  const hasFloor = client.highest_seen != null || client.pinned_floor != null || SABOTAGE === 'floor-unverifiable-cold';
+  const step6 = res.outcome === 'not-checked' && res.reason === 'no-key-record';
+  const step7 = res.outcome === 'refused-signature';
+  const step3or5 = res.outcome === 'not-checked' && (res.reason === 'unsupported-version' || res.reason === 'unsupported-alg');
+  if (hasFloor && (step6 || step7 || (SABOTAGE === 'floor-unverifiable-body-side' && step3or5))) {
+    return { ...res, rollback: 'refused', rollback_reason: 'floor-unverifiable' };
+  }
   return res;
 }
 

@@ -2,7 +2,7 @@
   "name": "x402 signed payout manifest: test vectors",
   "version": 1,
   "schema_version": 2,
-  "release": "1.4.0",
+  "release": "1.5.0",
   "generated_by": "research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)",
   "signing_input": "UTF-8(\"x402-payto-manifest:v1\\n\") || JCS(manifest without \"sig\")",
   "notes": [
@@ -12,12 +12,13 @@
     "dns maps a TXT owner name to its records, each already joined from its character strings. A name not in the map has no TXT records.",
     "client.highest_seen is the highest sequence this client has verified for the origin; client.pinned_floor is a floor obtained independently of the origin (config, witness, out of band).",
     "schema_version 2: every expected result asserts two fields that must not be flattened. binding = the #4524 outcome for the payTo binding, in #4524 vocabulary (verified | mismatch | malformed | absent | unchecked). rollback = checked | not-checked-cold-floor | refused | not-checked, with rollback_reason. outcome, reason and freshness are kept from schema_version 1.",
-    "not-checked-cold-floor is reachable only after the signature verified. A missing or invalid key record is rollback not-checked (no-key-record), never min=0.",
+    "not-checked-cold-floor is reachable only after the signature verified. A missing or invalid key record is never min=0: rollback not-checked (no-key-record) for a cold client, refused (floor-unverifiable) for a warm or pinned one (v1.5.0, D2).",
     "A vector whose input has `steps` runs each step in order from input.client, carrying client state: highest_seen = max(highest_seen, sequence) after a step whose rollback is checked or not-checked-cold-floor. expected.steps[i] holds each step result plus client_after; the top-level expected fields repeat the last step.",
-    "input.payout_proof_4524 (optional) is the #4524 outcome the client obtained for the plain payout proof. When the manifest outcome is not-checked (no valid key record, unsupported alg or version), the manifest adds nothing and binding is that #4524 outcome; without the field it is unchecked. Never refused: an unverifiable record does not count against the payTo (open question 1, resolved in x402-foundation/x402#4564).",
+    "input.payout_proof_4524 (optional) is the #4524 outcome the client obtained for the plain payout proof. When the manifest outcome is not-checked (no valid key record, unsupported alg or version), the manifest adds nothing and binding is that #4524 outcome; without the field it is unchecked. Never a mismatch: an unverifiable record does not count against the payTo (open question 1, resolved in x402-foundation/x402#4564). Since v1.5.0 a warm or pinned client stopped at step 6 or 7 reports rollback refused (floor-unverifiable), with binding unchanged (D2).",
     "rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564.",
     "v1.4.0, combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add a mismatch; (3) verified and not-checked-cold-floor give verified; (4) every other outcome passes input.payout_proof_4524 through, or the binding of the outcomes table when there is none. When rule 1 overrides a manifest that verified, the outcome is binding-mismatch (rollback checked or not-checked-cold-floor; highest_seen is still updated).",
-    "v1.4.0: step 2 is strict JSON, at most 65,536 bytes (larger is refused-malformed, reason too-large, before parsing) and an integer v; step 3 (v other than 1: not-checked) runs before the v1 schema. Key records follow the ABNF in PROPOSAL.md. A k= that does not decode to the key length is refused-signature (bad-key). Cases 1 to 41 are byte-identical to v1.3.0."
+    "v1.4.0: step 2 is strict JSON, at most 65,536 bytes (larger is refused-malformed, reason too-large, before parsing) and an integer v; step 3 (v other than 1: not-checked) runs before the v1 schema. Key records follow the ABNF in PROPOSAL.md. A k= that does not decode to the key length is refused-signature (bad-key). Cases 1 to 41 are byte-identical to v1.3.0.",
+    "v1.5.0, D2: a client with a floor (highest_seen or pinned_floor) whose fetch stops at step 6 (no valid key record) or step 7 (refused-signature) reports rollback refused, rollback_reason floor-unverifiable. outcome, reason, freshness and binding are unchanged (binding still follows rule 4, never a mismatch on this account). A cold client and steps 3 and 5 are unchanged. Only rollback and rollback_reason change in cases 1 to 79 (plus the description of three of them); cases 80 to 83 are new."
   ],
   "keys": [
     {
@@ -320,8 +321,8 @@
         "reason": "bad-signature",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -350,8 +351,8 @@
         "reason": "bad-signature",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -443,8 +444,8 @@
         "reason": "no-key-record",
         "freshness": null,
         "binding": "unchecked",
-        "rollback": "not-checked",
-        "rollback_reason": "no-key-record"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -473,8 +474,8 @@
         "reason": "alg-mismatch",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -1013,8 +1014,8 @@
         "reason": "key-hash-mismatch",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -1043,8 +1044,8 @@
         "reason": "bad-signature",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -1136,7 +1137,7 @@
     },
     {
       "id": "rollback-v5-warm-no-floor",
-      "description": "The same strip against a WARM client that has seen v7. Still not-checked / no-key-record: the signature cannot be checked, so the manifest's own sequence cannot be trusted to refuse it either, and the payTo is never reported as verified.",
+      "description": "The same strip against a WARM client that has seen v7. Still not-checked / no-key-record: the signature cannot be checked, so the manifest's own sequence cannot be trusted to refuse it either, and the payTo is never reported as verified. Since v1.5.0 (D2) the client's floor is what cannot be checked: rollback refused (floor-unverifiable), outcome and binding unchanged.",
       "credit": "vina (via zambodotdev, Colony thread)",
       "input": {
         "request": {
@@ -1157,8 +1158,8 @@
         "reason": "no-key-record",
         "freshness": null,
         "binding": "unchecked",
-        "rollback": "not-checked",
-        "rollback_reason": "no-key-record"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -1429,8 +1430,8 @@
         "reason": "bad-signature",
         "freshness": null,
         "binding": "mismatch",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -1540,7 +1541,7 @@
     },
     {
       "id": "bad-signature-with-valid-4524-proof",
-      "description": "Tampered manifest (bad signature) next to a valid #4524 proof for the same payTo. refused-signature decides as if absent: binding passes #4524 through (verified), rollback not-checked (rule 4).",
+      "description": "Tampered manifest (bad signature) next to a valid #4524 proof for the same payTo. refused-signature decides as if absent: binding passes #4524 through (verified, rule 4). The client is warm, so since v1.5.0 (D2) rollback is refused (floor-unverifiable).",
       "credit": "D1, found and decided in x402-foundation/x402#4564",
       "input": {
         "request": {
@@ -1569,8 +1570,8 @@
         "reason": "bad-signature",
         "freshness": null,
         "binding": "verified",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -2014,8 +2015,8 @@
         "reason": "bad-key",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -2045,8 +2046,8 @@
         "reason": "bad-key",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -2076,8 +2077,8 @@
         "reason": "key-hash-mismatch",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -2107,8 +2108,8 @@
         "reason": "key-hash-mismatch",
         "freshness": null,
         "binding": "malformed",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -2142,8 +2143,8 @@
         "reason": "bad-key",
         "freshness": null,
         "binding": "verified",
-        "rollback": "not-checked",
-        "rollback_reason": "signature-not-verified"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -2421,8 +2422,8 @@
         "reason": "no-key-record",
         "freshness": null,
         "binding": "unchecked",
-        "rollback": "not-checked",
-        "rollback_reason": "no-key-record"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -2453,8 +2454,8 @@
         "reason": "no-key-record",
         "freshness": null,
         "binding": "unchecked",
-        "rollback": "not-checked",
-        "rollback_reason": "no-key-record"
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
       }
     },
     {
@@ -2522,7 +2523,7 @@
     },
     {
       "id": "warm-not-checked-keeps-floor",
-      "description": "Warm client (highest_seen=7). The attacker strips the key record: v7 is not-checked (no-key-record), and highest_seen stays 7, neither updated nor reset. The attacker then restores the record with min=5 and serves v5: refused-rollback below-highest-seen.",
+      "description": "Warm client (highest_seen=7). The attacker strips the key record: v7 is not-checked (no-key-record), rollback refused (floor-unverifiable) since v1.5.0 (D2), and highest_seen stays 7, neither updated nor reset. The attacker then restores the record with min=5 and serves v5: refused-rollback below-highest-seen.",
       "credit": "PROPOSAL.md \"Client state\"",
       "input": {
         "client": {
@@ -2569,8 +2570,8 @@
             "reason": "no-key-record",
             "freshness": null,
             "binding": "unchecked",
-            "rollback": "not-checked",
-            "rollback_reason": "no-key-record",
+            "rollback": "refused",
+            "rollback_reason": "floor-unverifiable",
             "client_after": {
               "highest_seen": 7,
               "pinned_floor": null
@@ -2664,6 +2665,135 @@
             }
           }
         ]
+      }
+    },
+    {
+      "id": "floor-unverifiable-warm-with-valid-4524-proof",
+      "description": "Warm client (highest_seen=7). The key record at kid is deleted and v7 lists the payTo, which a valid #4524 proof also lists. Step 6 stops: outcome not-checked (no-key-record) and binding verified from #4524, unchanged (rule 4). The client has a floor it cannot check: rollback refused (floor-unverifiable). Stripping the record never makes a valid payTo look wrong.",
+      "credit": "AMBIGUEDADES.md D2 (v1.5.0), conditions by zambodotdev in x402-foundation/x402#4564; the (i)/(ii)/(iii) split by Raymond Chang, Codebat Technologies Inc.",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "_x402-payto.api.example.com": [
+            "v=x402payto1; a=0x523528dbadea045ab0b2f9b6f21a70150fc40d34; d=2026-11-17"
+          ]
+        },
+        "client": {
+          "highest_seen": 7,
+          "pinned_floor": null
+        },
+        "payout_proof_4524": "verified"
+      },
+      "expected": {
+        "outcome": "not-checked",
+        "reason": "no-key-record",
+        "freshness": null,
+        "binding": "verified",
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
+      }
+    },
+    {
+      "id": "floor-unverifiable-pinned-no-key-record",
+      "description": "Cold client with an independent pinned floor of 7 (no highest_seen). The restored v5 is served and the key record is deleted. Step 6 stops: not-checked (no-key-record), binding unchecked; a pinned floor is a floor, so rollback refused (floor-unverifiable).",
+      "credit": "AMBIGUEDADES.md D2 (v1.5.0), conditions by zambodotdev in x402-foundation/x402#4564; the (i)/(ii)/(iii) split by Raymond Chang, Codebat Technologies Inc.",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+        "dns": {},
+        "client": {
+          "highest_seen": null,
+          "pinned_floor": 7
+        }
+      },
+      "expected": {
+        "outcome": "not-checked",
+        "reason": "no-key-record",
+        "freshness": null,
+        "binding": "unchecked",
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
+      }
+    },
+    {
+      "id": "floor-unverifiable-pinned-bad-key-with-valid-4524-proof",
+      "description": "Pinned client (pinned_floor=7). The key record carries a k= in standard base64 (step 7, bad-key), and a valid #4524 proof lists the payTo. refused-signature (bad-key), binding verified from #4524 (rule 4), rollback refused (floor-unverifiable).",
+      "credit": "AMBIGUEDADES.md D2 (v1.5.0), conditions by zambodotdev in x402-foundation/x402#4564; the (i)/(ii)/(iii) split by Raymond Chang, Codebat Technologies Inc.",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S/ZeUIG8mIHjFJm4=; use=payto; min=7"
+          ],
+          "_x402-payto.api.example.com": [
+            "v=x402payto1; a=0x523528dbadea045ab0b2f9b6f21a70150fc40d34; d=2026-11-17"
+          ]
+        },
+        "client": {
+          "highest_seen": null,
+          "pinned_floor": 7
+        },
+        "payout_proof_4524": "verified"
+      },
+      "expected": {
+        "outcome": "refused-signature",
+        "reason": "bad-key",
+        "freshness": null,
+        "binding": "verified",
+        "rollback": "refused",
+        "rollback_reason": "floor-unverifiable"
+      }
+    },
+    {
+      "id": "cold-bad-key-with-valid-4524-proof",
+      "description": "Guard: the same bad k= and valid #4524 proof to a COLD client. A cold client has no floor to protect, so step 7 stays rollback not-checked (signature-not-verified), binding verified (rule 4).",
+      "credit": "AMBIGUEDADES.md D2 (v1.5.0), conditions by zambodotdev in x402-foundation/x402#4564; the (i)/(ii)/(iii) split by Raymond Chang, Codebat Technologies Inc.",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S/ZeUIG8mIHjFJm4=; use=payto; min=7"
+          ],
+          "_x402-payto.api.example.com": [
+            "v=x402payto1; a=0x523528dbadea045ab0b2f9b6f21a70150fc40d34; d=2026-11-17"
+          ]
+        },
+        "client": {
+          "highest_seen": null,
+          "pinned_floor": null
+        },
+        "payout_proof_4524": "verified"
+      },
+      "expected": {
+        "outcome": "refused-signature",
+        "reason": "bad-key",
+        "freshness": null,
+        "binding": "verified",
+        "rollback": "not-checked",
+        "rollback_reason": "signature-not-verified"
       }
     }
   ]

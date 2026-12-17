@@ -38,6 +38,14 @@ enum Sabotage {
     SchemaBeforeVersion,
     /// In a steps vector, a fetch that ends without passing steps 1 to 8 clears highest_seen.
     NotCheckedResetsFloor,
+    /// v1.4.0 behaviour (D2): a warm or pinned client stopped at step 6 or 7 keeps rollback not-checked.
+    FloorSkipped,
+    /// Lets floor-unverifiable leak into binding: reports binding mismatch for it (D2).
+    FloorUnverifiableAccuses,
+    /// Applies floor-unverifiable to a cold client too, which has no floor to protect (D2).
+    FloorUnverifiableCold,
+    /// Applies floor-unverifiable at steps 3 and 5 too (unsupported v or alg), which are body-side (D2).
+    FloorUnverifiableBodySide,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -729,6 +737,32 @@ fn combine_4524(mut o: Outcome, proof_4524: Option<&str>, sabotage: Sabotage) ->
     } else if let Some(p) = proof_4524 {
         o.binding = p.to_string();
     }
+    if sabotage == Sabotage::FloorUnverifiableAccuses && o.rollback_reason == Some("floor-unverifiable") {
+        o.binding = "mismatch".into();
+    }
+    o
+}
+
+/// D2 (v1.5.0, PROPOSAL.md "Unverifiable floor"). A client with a floor (highest_seen or pinned_floor) whose
+/// fetch stopped at step 6 (no valid key record) or step 7 (refused-signature) cannot enforce that floor: rollback
+/// is `refused` with reason `floor-unverifiable`. outcome, reason and binding are not touched, so the result is
+/// about the client's state and never evidence against the payTo. A cold client has no floor; steps 3 and 5
+/// (unsupported v or alg) are body-side and stay `not-checked`.
+fn floor_unverifiable(mut o: Outcome, client: &Client, sabotage: Sabotage) -> Outcome {
+    if sabotage == Sabotage::FloorSkipped {
+        return o;
+    }
+    let has_floor = client.highest_seen.is_some()
+        || client.pinned_floor.is_some()
+        || sabotage == Sabotage::FloorUnverifiableCold;
+    let step6 = o.outcome == "not-checked" && o.reason == Some("no-key-record");
+    let step7 = o.outcome == "refused-signature";
+    let step3_or_5 = o.outcome == "not-checked"
+        && matches!(o.reason, Some("unsupported-version") | Some("unsupported-alg"));
+    if has_floor && (step6 || step7 || (sabotage == Sabotage::FloorUnverifiableBodySide && step3_or_5)) {
+        o.rollback = "refused";
+        o.rollback_reason = Some("floor-unverifiable");
+    }
     o
 }
 
@@ -781,7 +815,7 @@ fn run_step(
         proof,
         sab,
     );
-    combine_4524(got, proof, sab)
+    combine_4524(floor_unverifiable(got, client, sab), proof, sab)
 }
 
 fn matches_expected(got: &Outcome, exp: &serde_json::Value) -> bool {
@@ -838,6 +872,10 @@ fn main() {
         "manifest-overrides-4524" => Sabotage::ManifestOverrides4524,
         "schema-before-version" => Sabotage::SchemaBeforeVersion,
         "not-checked-resets-floor" => Sabotage::NotCheckedResetsFloor,
+        "floor-skipped" => Sabotage::FloorSkipped,
+        "floor-unverifiable-accuses" => Sabotage::FloorUnverifiableAccuses,
+        "floor-unverifiable-cold" => Sabotage::FloorUnverifiableCold,
+        "floor-unverifiable-body-side" => Sabotage::FloorUnverifiableBodySide,
         other => {
             eprintln!("unknown sabotage mode: {other}");
             std::process::exit(2);
