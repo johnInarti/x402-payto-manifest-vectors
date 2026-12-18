@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.5.0 (unreleased)
+## v1.5.0 (2026-12-18)
 
 D2 from `AMBIGUEDADES.md`: a warm or pinned client's floor when the key record can't be checked. The framing is the (i)/(ii)/(iii) split of a sequence floor by Raymond Chang, Codebat Technologies Inc.: (i) a fresh, durable floor, (ii) a version bound to the signed object, (iii) every path consults the floor. D2 is the (iii) failure: up to v1.4.0 a client that already held a valid floor never got to enforce it when its fetch stopped at step 6 or 7. The relaxation-authority idea is not part of this release.
 
