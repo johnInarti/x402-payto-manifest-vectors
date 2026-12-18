@@ -268,6 +268,7 @@ def verify_sig(alg, pub, msg, sig):
 #   floor-unverifiable-accuses  lets floor-unverifiable leak into binding: reports binding mismatch for it (D2)
 #   floor-unverifiable-cold     applies floor-unverifiable to a cold client too, which has no floor (D2)
 #   floor-unverifiable-body-side  applies floor-unverifiable at steps 3 and 5 too (unsupported v or alg) (D2)
+#   floor-unreadable-as-cold  treats a stored floor it can't read (not an integer in 0..2^53-1) as no floor at all
 SABOTAGE = os.environ.get("X402_SABOTAGE", "")
 FIELDS = ("outcome", "reason", "freshness", "binding", "rollback", "rollback_reason")
 
@@ -276,7 +277,19 @@ def verify(inp):
     """Combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add
     a mismatch; (3) verified and not-checked-cold-floor give verified; (4) everything else passes the #4524 result
     through, or keeps the table's binding without one. Rule 1 over a verified manifest is binding-mismatch."""
-    res = floor_unverifiable(verify_manifest(inp), inp["client"])
+    # Client state: a stored floor that isn't an integer in 0..2^53-1 is unreadable. It is never used as a value,
+    # and it is never "no floor": the client is not cold on its account ("Unreadable floor").
+    hs, hs_bad = read_floor(inp["client"].get("highest_seen"))
+    pf, pf_bad = read_floor(inp["client"].get("pinned_floor"))
+    unreadable = (hs_bad or pf_bad) and SABOTAGE != "floor-unreadable-as-cold"
+    client = {"highest_seen": hs, "pinned_floor": pf}
+    res = verify_manifest(dict(inp, client=client))
+    res = floor_unverifiable(res, {"highest_seen": 0 if unreadable else hs, "pinned_floor": pf})
+    # An unreadable floor: rollback refused (floor-unreadable) on every path, except a step-8 refusal, which
+    # stays. highest_seen is not updated from this fetch.
+    if unreadable and res["outcome"] != "refused-rollback":
+        res = dict(res, rollback="refused", rollback_reason="floor-unreadable")
+        res.pop("seq", None)
     p = inp.get("payout_proof_4524")
     if SABOTAGE == "manifest-overrides-4524":
         if res["outcome"] == "not-checked" and p is not None:
@@ -296,6 +309,15 @@ def verify(inp):
     if SABOTAGE == "floor-unverifiable-accuses" and res["rollback_reason"] == "floor-unverifiable":
         res["binding"] = "mismatch"
     return res
+
+
+def read_floor(v):
+    """None: no floor. An int in 0..2^53-1 (not a bool): the floor. Anything else: unreadable."""
+    if v is None:
+        return None, False
+    if type(v) is int and 0 <= v <= MAX_SAFE:
+        return v, False
+    return None, True
 
 
 def floor_unverifiable(res, client):
@@ -440,7 +462,7 @@ def run_vector(v):
     for i, st in enumerate(v["input"]["steps"]):
         res = verify(dict(st, client=dict(client)))
         if "seq" in res:
-            hs = client["highest_seen"]
+            hs = read_floor(client["highest_seen"])[0]  # an unreadable value is never used as a number
             client["highest_seen"] = res["seq"] if hs is None else max(hs, res["seq"])
         elif SABOTAGE == "not-checked-resets-floor":
             client["highest_seen"] = None

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the three verifiers (Node, Python, Rust) against the vectors, checks the vectors regenerate byte for
-# byte, and then runs each verifier in eleven SABOTAGE modes to prove the vectors catch those shortcuts.
+# byte, and then runs each verifier in twelve SABOTAGE modes to prove the vectors catch those shortcuts.
 #   PYTHON=/path/to/python3   a Python with `cryptography` and `dilithium-py` (default: python3)
 #   CARGO_TARGET_DIR=/path    where cargo builds the Rust verifier (default: verificador/rust/target)
 # Setup for Python, once:  python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -39,6 +39,7 @@ rs="$CARGO_TARGET_DIR/release/verificar"
 #   floor-unverifiable-accuses  lets floor-unverifiable leak into a binding mismatch (D2)
 #   floor-unverifiable-cold     applies floor-unverifiable to a cold client, which has no floor (D2; guards case 36)
 #   floor-unverifiable-body-side  applies floor-unverifiable at steps 3 and 5 too (D2)
+#   floor-unreadable-as-cold  treats a stored floor it can't read as no floor (cold) ("Client state", unreadable floor)
 sabotage() {
   local mode="$1" name="$2"; shift 2
   local must_fail="$*" status=0
@@ -56,10 +57,11 @@ sabotage() {
     echo "SABOTAGE SET WRONG: $name/$mode must fail exactly: $must_fail"; diff "$fails/$mode.expected" "$fails/$mode.$name" || true; exit 1; }
   echo "sabotage $mode caught by the vectors ($name fails exactly $(wc -l <"$fails/$mode.$name" | tr -d ' ') cases: $must_fail)"
 }
-COLLAPSE="valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm"
+# v1.5.0: plus the four unreadable-highest_seen cases (their only usable floor is DNS min) and the null/absent guards.
+COLLAPSE="valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm floor-unreadable-highest-seen-string floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-too-large floor-null-is-cold floor-absent-is-cold"
 # v1.5.0: the two new step-6 vectors (D2) are caught by these two modes as well.
-MIN0="rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record"
-ACCUSE="stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record"
+MIN0="rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unreadable-step6-with-valid-4524-proof"
+ACCUSE="stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unreadable-step6-with-valid-4524-proof"
 UNSUPPORTED="unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof"
 # The six D1 vectors, plus k-not-base64url-with-valid-4524-proof, which also relies on D1 rule 4, and (v1.5.0) the
 # two new step-7 vectors with a #4524 proof, which rely on rule 4 too.
@@ -79,13 +81,16 @@ LEAK="$(printf '%s\n' $SKIPPED | grep -vx bad-signature-with-4524-mismatch | tr 
 COLD="rollback-v5-cold-no-floor stripped-record-with-valid-4524-proof cold-bad-key-with-valid-4524-proof"
 # Warm clients stopped at step 3 or 5 (unsupported v or alg) must stay not-checked.
 BODYSIDE="unknown-alg unknown-version unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal"
-MODES="collapse-rollback missing-key-as-min0 unverified-record-accuses unsupported-accuses manifest-overrides-4524 schema-before-version not-checked-resets-floor floor-skipped floor-unverifiable-accuses floor-unverifiable-cold floor-unverifiable-body-side"
+# Unreadable floor: every case with a stored floor that isn't an integer in 0..2^53-1 (the null/absent guards pass).
+UNREADABLE="floor-unreadable-highest-seen-string floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-too-large floor-unreadable-pinned-string floor-unreadable-step6-with-valid-4524-proof"
+MODES="collapse-rollback missing-key-as-min0 unverified-record-accuses unsupported-accuses manifest-overrides-4524 schema-before-version not-checked-resets-floor floor-skipped floor-unverifiable-accuses floor-unverifiable-cold floor-unverifiable-body-side floor-unreadable-as-cold"
 cases_for() {
   case "$1" in
     collapse-rollback) echo $COLLAPSE ;; missing-key-as-min0) echo $MIN0 ;; unverified-record-accuses) echo $ACCUSE ;;
     unsupported-accuses) echo $UNSUPPORTED ;; manifest-overrides-4524) echo $OVERRIDES ;; schema-before-version) echo $SCHEMAFIRST ;;
     not-checked-resets-floor) echo $RESETS ;; floor-skipped) echo $SKIPPED ;; floor-unverifiable-accuses) echo $LEAK ;;
     floor-unverifiable-cold) echo $COLD ;; floor-unverifiable-body-side) echo $BODYSIDE ;;
+    floor-unreadable-as-cold) echo $UNREADABLE ;;
   esac
 }
 for name in node python rust; do
@@ -103,4 +108,4 @@ for mode in $MODES; do
   echo "$mode: identical ($(tr '\n' ' ' <"$fails/$mode.node"))"
 done
 
-echo; echo "all checks passed: all three verifiers reproduce every vector, and all eleven sabotages fail exactly their cases"
+echo; echo "all checks passed: all three verifiers reproduce every vector, and all twelve sabotages fail exactly their cases"

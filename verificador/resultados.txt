@@ -92,7 +92,15 @@ PASS  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) 
 PASS  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=unchecked rollback=refused/floor-unverifiable
 PASS  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=refused/floor-unverifiable
 PASS  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-not-verified
-node: 83/83 vectors reproduce the expected outcome
+PASS  floor-unreadable-highest-seen-string not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-negative not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-fraction not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-too-large not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-pinned-string verified [warm] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-step6-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=refused/floor-unreadable
+PASS  floor-null-is-cold             not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
+PASS  floor-absent-is-cold           not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
+node: 91/91 vectors reproduce the expected outcome
 
 == python verifier
 PASS  valid-v7-warm                  verified [warm] binding=verified rollback=checked
@@ -185,7 +193,15 @@ PASS  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) 
 PASS  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=unchecked rollback=refused/floor-unverifiable
 PASS  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=refused/floor-unverifiable
 PASS  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-not-verified
-python: 83/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+PASS  floor-unreadable-highest-seen-string not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-negative not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-fraction not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-too-large not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-pinned-string verified [warm] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-step6-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=refused/floor-unreadable
+PASS  floor-null-is-cold             not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
+PASS  floor-absent-is-cold           not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
+python: 91/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 
 == rust verifier (cargo build --release --locked)
 PASS  valid-v7-warm                  verified [warm] binding=verified rollback=checked
@@ -278,7 +294,15 @@ PASS  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) 
 PASS  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=unchecked rollback=refused/floor-unverifiable
 PASS  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=refused/floor-unverifiable
 PASS  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-not-verified
-rust: 83/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+PASS  floor-unreadable-highest-seen-string not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-negative not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-fraction not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-highest-seen-too-large not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-pinned-string verified [warm] binding=verified rollback=refused/floor-unreadable
+PASS  floor-unreadable-step6-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=refused/floor-unreadable
+PASS  floor-null-is-cold             not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
+PASS  floor-absent-is-cold           not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
+rust: 91/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 
 == SABOTAGE collapse-rollback (node): must FAIL
 FAIL  valid-v7-cold-dns-floor        verified [dns-only] binding=verified rollback=checked   expected {"outcome":"not-checked-cold-floor","r
@@ -286,8 +310,14 @@ FAIL  rollback-v5-cold-min-lowered   verified [dns-only] binding=verified rollba
 FAIL  complete-absent-excluded-cold  excluded [dns-only] binding=mismatch rollback=checked   expected {"outcome":"excluded","reason":null,"f
 FAIL  rollback-cold-then-warm        verified [warm] binding=verified rollback=checked
   FAIL  step 1: verified [dns-only] binding=verified rollback=checked -> highest_seen=7   expected {"outcome":"not-checked-cold-floor","reas
-node [SABOTAGE=collapse-rollback]: 79/83 vectors reproduce the expected outcome
-sabotage collapse-rollback caught by the vectors (node fails exactly 4 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
+FAIL  floor-unreadable-highest-seen-string verified [dns-only] binding=verified rollback=refused/floor-unreadable   expected {"outcome":"not
+FAIL  floor-unreadable-highest-seen-negative verified [dns-only] binding=verified rollback=refused/floor-unreadable   expected {"outcome":"n
+FAIL  floor-unreadable-highest-seen-fraction verified [dns-only] binding=verified rollback=refused/floor-unreadable   expected {"outcome":"n
+FAIL  floor-unreadable-highest-seen-too-large verified [dns-only] binding=verified rollback=refused/floor-unreadable   expected {"outcome":"
+FAIL  floor-null-is-cold             verified [dns-only] binding=verified rollback=checked   expected {"outcome":"not-checked-cold-floor","r
+FAIL  floor-absent-is-cold           verified [dns-only] binding=verified rollback=checked   expected {"outcome":"not-checked-cold-floor","r
+node [SABOTAGE=collapse-rollback]: 81/91 vectors reproduce the expected outcome
+sabotage collapse-rollback caught by the vectors (node fails exactly 10 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm floor-unreadable-highest-seen-string floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-too-large floor-null-is-cold floor-absent-is-cold)
 
 == SABOTAGE missing-key-as-min0 (node): must FAIL
 FAIL  no-key-record                  verified [warm] binding=verified rollback=checked   expected {"outcome":"not-checked","reason":"no-key-
@@ -300,8 +330,9 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
   FAIL  step 1: verified [warm] binding=verified rollback=checked -> highest_seen=7   expected {"outcome":"not-checked","reason":"no-key-rec
 FAIL  floor-unverifiable-warm-with-valid-4524-proof verified [warm] binding=verified rollback=checked   expected {"outcome":"not-checked","r
 FAIL  floor-unverifiable-pinned-no-key-record refused-rollback (below-pinned-floor) binding=mismatch rollback=refused/below-pinned-floor   e
-node [SABOTAGE=missing-key-as-min0]: 74/83 vectors reproduce the expected outcome
-sabotage missing-key-as-min0 caught by the vectors (node fails exactly 9 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record)
+FAIL  floor-unreadable-step6-with-valid-4524-proof not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable   ex
+node [SABOTAGE=missing-key-as-min0]: 81/91 vectors reproduce the expected outcome
+sabotage missing-key-as-min0 caught by the vectors (node fails exactly 10 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unreadable-step6-with-valid-4524-proof)
 
 == SABOTAGE unverified-record-accuses (node): must FAIL
 FAIL  no-key-record                  refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
@@ -314,14 +345,15 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
   FAIL  step 1: refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record -> highest_seen=7   expected {"outcome":"no
 FAIL  floor-unverifiable-warm-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expec
 FAIL  floor-unverifiable-pinned-no-key-record refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"
-node [SABOTAGE=unverified-record-accuses]: 74/83 vectors reproduce the expected outcome
-sabotage unverified-record-accuses caught by the vectors (node fails exactly 9 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record)
+FAIL  floor-unreadable-step6-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expect
+node [SABOTAGE=unverified-record-accuses]: 81/91 vectors reproduce the expected outcome
+sabotage unverified-record-accuses caught by the vectors (node fails exactly 10 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unreadable-step6-with-valid-4524-proof)
 
 == SABOTAGE unsupported-accuses (node): must FAIL
 FAIL  unknown-alg-with-valid-4524-proof refused-rollback (unsupported-alg) binding=mismatch rollback=refused/unsupported-alg   expected {"ou
 FAIL  unknown-version-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version   e
 FAIL  v2-renamed-fields-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version  
-node [SABOTAGE=unsupported-accuses]: 80/83 vectors reproduce the expected outcome
+node [SABOTAGE=unsupported-accuses]: 88/91 vectors reproduce the expected outcome
 sabotage unsupported-accuses caught by the vectors (node fails exactly 3 cases: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof)
 
 == SABOTAGE manifest-overrides-4524 (node): must FAIL
@@ -334,14 +366,14 @@ FAIL  bad-signature-with-valid-4524-proof refused-signature (bad-signature) bind
 FAIL  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=refused/floor-unverifiable   expected {"o
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=refused/floor-unverifia
 FAIL  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified   expecte
-node [SABOTAGE=manifest-overrides-4524]: 74/83 vectors reproduce the expected outcome
+node [SABOTAGE=manifest-overrides-4524]: 82/91 vectors reproduce the expected outcome
 sabotage manifest-overrides-4524 caught by the vectors (node fails exactly 9 cases: malformed-with-4524-mismatch bad-signature-with-4524-mismatch origin-mismatch-with-4524-mismatch not-listed-with-4524-mismatch verified-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url-with-valid-4524-proof floor-unverifiable-pinned-bad-key-with-valid-4524-proof cold-bad-key-with-valid-4524-proof)
 
 == SABOTAGE schema-before-version (node): must FAIL
 FAIL  v2-renamed-fields              refused-malformed (schema) binding=malformed rollback=not-checked/malformed   expected {"outcome":"not-
 FAIL  v2-renamed-fields-with-valid-4524-proof refused-malformed (schema) binding=verified rollback=not-checked/malformed   expected {"outcom
 FAIL  v2-minimal                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed   expected {"outcome":"not-
-node [SABOTAGE=schema-before-version]: 80/83 vectors reproduce the expected outcome
+node [SABOTAGE=schema-before-version]: 88/91 vectors reproduce the expected outcome
 sabotage schema-before-version caught by the vectors (node fails exactly 3 cases: v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
 
 == SABOTAGE not-checked-resets-floor (node): must FAIL
@@ -354,7 +386,7 @@ FAIL  warm-not-checked-keeps-floor   not-checked-cold-floor [dns-only] binding=v
 FAIL  refused-fetch-keeps-floor      not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
   FAIL  step 1: refused-malformed (invalid-json) binding=malformed rollback=not-checked/malformed -> highest_seen=null   expected {"outcome"
   FAIL  step 2: not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor -> highest_seen=5   
-node [SABOTAGE=not-checked-resets-floor]: 80/83 vectors reproduce the expected outcome
+node [SABOTAGE=not-checked-resets-floor]: 88/91 vectors reproduce the expected outcome
 sabotage not-checked-resets-floor caught by the vectors (node fails exactly 3 cases: warm-not-checked-keeps-floor refused-fetch-keeps-floor rollback-cold-then-warm)
 
 == SABOTAGE floor-skipped (node): must FAIL
@@ -379,7 +411,7 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
 FAIL  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record   expect
 FAIL  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record   expected {"
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-no
-node [SABOTAGE=floor-skipped]: 63/83 vectors reproduce the expected outcome
+node [SABOTAGE=floor-skipped]: 71/91 vectors reproduce the expected outcome
 sabotage floor-skipped caught by the vectors (node fails exactly 20 cases: tampered-entry wrong-key no-key-record alg-mismatch mldsa65-key-hash-mismatch mldsa65-tampered rollback-v5-warm-no-floor bad-signature-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url k-wrong-length h-without-pub h-not-sha256 k-not-base64url-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-pinned-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-accuses (node): must FAIL
@@ -403,14 +435,14 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
 FAIL  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) binding=mismatch rollback=refused/floor-unverifiable   expec
 FAIL  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=mismatch rollback=refused/floor-unverifiable   expected {"
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=mismatch rollback=refused/floor-unverifiab
-node [SABOTAGE=floor-unverifiable-accuses]: 64/83 vectors reproduce the expected outcome
+node [SABOTAGE=floor-unverifiable-accuses]: 72/91 vectors reproduce the expected outcome
 sabotage floor-unverifiable-accuses caught by the vectors (node fails exactly 19 cases: tampered-entry wrong-key no-key-record alg-mismatch mldsa65-key-hash-mismatch mldsa65-tampered rollback-v5-warm-no-floor bad-signature-with-valid-4524-proof k-not-base64url k-wrong-length h-without-pub h-not-sha256 k-not-base64url-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-pinned-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-cold (node): must FAIL
 FAIL  rollback-v5-cold-no-floor      not-checked (no-key-record) binding=unchecked rollback=refused/floor-unverifiable   expected {"outcome"
 FAIL  stripped-record-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=refused/floor-unverifiable   expected {"ou
 FAIL  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=refused/floor-unverifiable   expected {"outco
-node [SABOTAGE=floor-unverifiable-cold]: 80/83 vectors reproduce the expected outcome
+node [SABOTAGE=floor-unverifiable-cold]: 88/91 vectors reproduce the expected outcome
 sabotage floor-unverifiable-cold caught by the vectors (node fails exactly 3 cases: rollback-v5-cold-no-floor stripped-record-with-valid-4524-proof cold-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-body-side (node): must FAIL
@@ -421,8 +453,18 @@ FAIL  unknown-version-with-valid-4524-proof not-checked (unsupported-version) bi
 FAIL  v2-renamed-fields              not-checked (unsupported-version) binding=unchecked rollback=refused/floor-unverifiable   expected {"ou
 FAIL  v2-renamed-fields-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=refused/floor-unverifiable   expec
 FAIL  v2-minimal                     not-checked (unsupported-version) binding=unchecked rollback=refused/floor-unverifiable   expected {"ou
-node [SABOTAGE=floor-unverifiable-body-side]: 76/83 vectors reproduce the expected outcome
+node [SABOTAGE=floor-unverifiable-body-side]: 84/91 vectors reproduce the expected outcome
 sabotage floor-unverifiable-body-side caught by the vectors (node fails exactly 7 cases: unknown-alg unknown-version unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
+
+== SABOTAGE floor-unreadable-as-cold (node): must FAIL
+FAIL  floor-unreadable-highest-seen-string not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent
+FAIL  floor-unreadable-highest-seen-negative not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independe
+FAIL  floor-unreadable-highest-seen-fraction not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independe
+FAIL  floor-unreadable-highest-seen-too-large not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independ
+FAIL  floor-unreadable-pinned-string verified [warm] binding=verified rollback=checked   expected {"outcome":"verified","reason":null,"fresh
+FAIL  floor-unreadable-step6-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record   expecte
+node [SABOTAGE=floor-unreadable-as-cold]: 85/91 vectors reproduce the expected outcome
+sabotage floor-unreadable-as-cold caught by the vectors (node fails exactly 6 cases: floor-unreadable-highest-seen-string floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-too-large floor-unreadable-pinned-string floor-unreadable-step6-with-valid-4524-proof)
 
 == SABOTAGE collapse-rollback (python): must FAIL
 FAIL  valid-v7-cold-dns-floor        verified [dns-only] binding=verified rollback=checked   expected {"outcome": "not-checked-cold-floor", 
@@ -430,8 +472,14 @@ FAIL  rollback-v5-cold-min-lowered   verified [dns-only] binding=verified rollba
 FAIL  complete-absent-excluded-cold  excluded [dns-only] binding=mismatch rollback=checked   expected {"outcome": "excluded", "reason": null
 FAIL  rollback-cold-then-warm        verified [warm] binding=verified rollback=checked
   FAIL  step 1: verified [dns-only] binding=verified rollback=checked -> highest_seen=7   expected {"outcome": "not-checked-cold-floor", "re
-python [SABOTAGE=collapse-rollback]: 79/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-sabotage collapse-rollback caught by the vectors (python fails exactly 4 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
+FAIL  floor-unreadable-highest-seen-string verified [dns-only] binding=verified rollback=refused/floor-unreadable   expected {"outcome": "no
+FAIL  floor-unreadable-highest-seen-negative verified [dns-only] binding=verified rollback=refused/floor-unreadable   expected {"outcome": "
+FAIL  floor-unreadable-highest-seen-fraction verified [dns-only] binding=verified rollback=refused/floor-unreadable   expected {"outcome": "
+FAIL  floor-unreadable-highest-seen-too-large verified [dns-only] binding=verified rollback=refused/floor-unreadable   expected {"outcome": 
+FAIL  floor-null-is-cold             verified [dns-only] binding=verified rollback=checked   expected {"outcome": "not-checked-cold-floor", 
+FAIL  floor-absent-is-cold           verified [dns-only] binding=verified rollback=checked   expected {"outcome": "not-checked-cold-floor", 
+python [SABOTAGE=collapse-rollback]: 81/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage collapse-rollback caught by the vectors (python fails exactly 10 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm floor-unreadable-highest-seen-string floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-too-large floor-null-is-cold floor-absent-is-cold)
 
 == SABOTAGE missing-key-as-min0 (python): must FAIL
 FAIL  no-key-record                  verified [warm] binding=verified rollback=checked   expected {"outcome": "not-checked", "reason": "no-k
@@ -444,8 +492,9 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
   FAIL  step 1: verified [warm] binding=verified rollback=checked -> highest_seen=7   expected {"outcome": "not-checked", "reason": "no-key-
 FAIL  floor-unverifiable-warm-with-valid-4524-proof verified [warm] binding=verified rollback=checked   expected {"outcome": "not-checked", 
 FAIL  floor-unverifiable-pinned-no-key-record refused-rollback (below-pinned-floor) binding=mismatch rollback=refused/below-pinned-floor   e
-python [SABOTAGE=missing-key-as-min0]: 74/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-sabotage missing-key-as-min0 caught by the vectors (python fails exactly 9 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record)
+FAIL  floor-unreadable-step6-with-valid-4524-proof not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable   ex
+python [SABOTAGE=missing-key-as-min0]: 81/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage missing-key-as-min0 caught by the vectors (python fails exactly 10 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unreadable-step6-with-valid-4524-proof)
 
 == SABOTAGE unverified-record-accuses (python): must FAIL
 FAIL  no-key-record                  refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"outcome":
@@ -458,14 +507,15 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
   FAIL  step 1: refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record -> highest_seen=7   expected {"outcome": "n
 FAIL  floor-unverifiable-warm-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expec
 FAIL  floor-unverifiable-pinned-no-key-record refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expected {"
-python [SABOTAGE=unverified-record-accuses]: 74/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
-sabotage unverified-record-accuses caught by the vectors (python fails exactly 9 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record)
+FAIL  floor-unreadable-step6-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   expect
+python [SABOTAGE=unverified-record-accuses]: 81/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage unverified-record-accuses caught by the vectors (python fails exactly 10 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unreadable-step6-with-valid-4524-proof)
 
 == SABOTAGE unsupported-accuses (python): must FAIL
 FAIL  unknown-alg-with-valid-4524-proof refused-rollback (unsupported-alg) binding=mismatch rollback=refused/unsupported-alg   expected {"ou
 FAIL  unknown-version-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version   e
 FAIL  v2-renamed-fields-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version  
-python [SABOTAGE=unsupported-accuses]: 80/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=unsupported-accuses]: 88/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage unsupported-accuses caught by the vectors (python fails exactly 3 cases: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof)
 
 == SABOTAGE manifest-overrides-4524 (python): must FAIL
@@ -478,14 +528,14 @@ FAIL  bad-signature-with-valid-4524-proof refused-signature (bad-signature) bind
 FAIL  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=refused/floor-unverifiable   expected {"o
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=refused/floor-unverifia
 FAIL  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified   expecte
-python [SABOTAGE=manifest-overrides-4524]: 74/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=manifest-overrides-4524]: 82/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage manifest-overrides-4524 caught by the vectors (python fails exactly 9 cases: malformed-with-4524-mismatch bad-signature-with-4524-mismatch origin-mismatch-with-4524-mismatch not-listed-with-4524-mismatch verified-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url-with-valid-4524-proof floor-unverifiable-pinned-bad-key-with-valid-4524-proof cold-bad-key-with-valid-4524-proof)
 
 == SABOTAGE schema-before-version (python): must FAIL
 FAIL  v2-renamed-fields              refused-malformed (schema) binding=malformed rollback=not-checked/malformed   expected {"outcome": "not
 FAIL  v2-renamed-fields-with-valid-4524-proof refused-malformed (schema) binding=verified rollback=not-checked/malformed   expected {"outcom
 FAIL  v2-minimal                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed   expected {"outcome": "not
-python [SABOTAGE=schema-before-version]: 80/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=schema-before-version]: 88/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage schema-before-version caught by the vectors (python fails exactly 3 cases: v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
 
 == SABOTAGE not-checked-resets-floor (python): must FAIL
@@ -498,7 +548,7 @@ FAIL  warm-not-checked-keeps-floor   not-checked-cold-floor [dns-only] binding=v
 FAIL  refused-fetch-keeps-floor      not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
   FAIL  step 1: refused-malformed (invalid-json) binding=malformed rollback=not-checked/malformed -> highest_seen=None   expected {"outcome"
   FAIL  step 2: not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor -> highest_seen=5   
-python [SABOTAGE=not-checked-resets-floor]: 80/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=not-checked-resets-floor]: 88/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage not-checked-resets-floor caught by the vectors (python fails exactly 3 cases: warm-not-checked-keeps-floor refused-fetch-keeps-floor rollback-cold-then-warm)
 
 == SABOTAGE floor-skipped (python): must FAIL
@@ -523,7 +573,7 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
 FAIL  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record   expect
 FAIL  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record   expected {"
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-no
-python [SABOTAGE=floor-skipped]: 63/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=floor-skipped]: 71/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage floor-skipped caught by the vectors (python fails exactly 20 cases: tampered-entry wrong-key no-key-record alg-mismatch mldsa65-key-hash-mismatch mldsa65-tampered rollback-v5-warm-no-floor bad-signature-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url k-wrong-length h-without-pub h-not-sha256 k-not-base64url-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-pinned-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-accuses (python): must FAIL
@@ -547,14 +597,14 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
 FAIL  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) binding=mismatch rollback=refused/floor-unverifiable   expec
 FAIL  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=mismatch rollback=refused/floor-unverifiable   expected {"
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=mismatch rollback=refused/floor-unverifiab
-python [SABOTAGE=floor-unverifiable-accuses]: 64/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=floor-unverifiable-accuses]: 72/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage floor-unverifiable-accuses caught by the vectors (python fails exactly 19 cases: tampered-entry wrong-key no-key-record alg-mismatch mldsa65-key-hash-mismatch mldsa65-tampered rollback-v5-warm-no-floor bad-signature-with-valid-4524-proof k-not-base64url k-wrong-length h-without-pub h-not-sha256 k-not-base64url-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-pinned-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-cold (python): must FAIL
 FAIL  rollback-v5-cold-no-floor      not-checked (no-key-record) binding=unchecked rollback=refused/floor-unverifiable   expected {"outcome"
 FAIL  stripped-record-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=refused/floor-unverifiable   expected {"ou
 FAIL  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=refused/floor-unverifiable   expected {"outco
-python [SABOTAGE=floor-unverifiable-cold]: 80/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=floor-unverifiable-cold]: 88/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage floor-unverifiable-cold caught by the vectors (python fails exactly 3 cases: rollback-v5-cold-no-floor stripped-record-with-valid-4524-proof cold-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-body-side (python): must FAIL
@@ -565,8 +615,18 @@ FAIL  unknown-version-with-valid-4524-proof not-checked (unsupported-version) bi
 FAIL  v2-renamed-fields              not-checked (unsupported-version) binding=unchecked rollback=refused/floor-unverifiable   expected {"ou
 FAIL  v2-renamed-fields-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=refused/floor-unverifiable   expec
 FAIL  v2-minimal                     not-checked (unsupported-version) binding=unchecked rollback=refused/floor-unverifiable   expected {"ou
-python [SABOTAGE=floor-unverifiable-body-side]: 76/83 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+python [SABOTAGE=floor-unverifiable-body-side]: 84/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
 sabotage floor-unverifiable-body-side caught by the vectors (python fails exactly 7 cases: unknown-alg unknown-version unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
+
+== SABOTAGE floor-unreadable-as-cold (python): must FAIL
+FAIL  floor-unreadable-highest-seen-string not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent
+FAIL  floor-unreadable-highest-seen-negative not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independe
+FAIL  floor-unreadable-highest-seen-fraction not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independe
+FAIL  floor-unreadable-highest-seen-too-large not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independ
+FAIL  floor-unreadable-pinned-string verified [warm] binding=verified rollback=checked   expected {"outcome": "verified", "reason": null, "f
+FAIL  floor-unreadable-step6-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record   expecte
+python [SABOTAGE=floor-unreadable-as-cold]: 85/91 vectors reproduce the expected outcome (Ed25519: cryptography, ML-DSA-65: dilithium-py)
+sabotage floor-unreadable-as-cold caught by the vectors (python fails exactly 6 cases: floor-unreadable-highest-seen-string floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-too-large floor-unreadable-pinned-string floor-unreadable-step6-with-valid-4524-proof)
 
 == SABOTAGE collapse-rollback (rust): must FAIL
 FAIL  valid-v7-cold-dns-floor        verified [dns-only] binding=verified rollback=checked   (expected not-checked-cold-floor [dns-only] bin
@@ -574,8 +634,14 @@ FAIL  rollback-v5-cold-min-lowered   verified [dns-only] binding=verified rollba
 FAIL  complete-absent-excluded-cold  excluded [dns-only] binding=mismatch rollback=checked   (expected excluded [dns-only] binding=mismatch 
 FAIL  rollback-cold-then-warm        verified [warm] binding=verified rollback=checked   (expected verified [warm] binding=verified rollback
   FAIL  step 1: verified [dns-only] binding=verified rollback=checked -> highest_seen=7   (expected not-checked-cold-floor [dns-only] bindin
-rust [SABOTAGE=collapse-rollback]: 79/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
-sabotage collapse-rollback caught by the vectors (rust fails exactly 4 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm)
+FAIL  floor-unreadable-highest-seen-string verified [dns-only] binding=verified rollback=refused/floor-unreadable   (expected not-checked-co
+FAIL  floor-unreadable-highest-seen-negative verified [dns-only] binding=verified rollback=refused/floor-unreadable   (expected not-checked-
+FAIL  floor-unreadable-highest-seen-fraction verified [dns-only] binding=verified rollback=refused/floor-unreadable   (expected not-checked-
+FAIL  floor-unreadable-highest-seen-too-large verified [dns-only] binding=verified rollback=refused/floor-unreadable   (expected not-checked
+FAIL  floor-null-is-cold             verified [dns-only] binding=verified rollback=checked   (expected not-checked-cold-floor [dns-only] bin
+FAIL  floor-absent-is-cold           verified [dns-only] binding=verified rollback=checked   (expected not-checked-cold-floor [dns-only] bin
+rust [SABOTAGE=collapse-rollback]: 81/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage collapse-rollback caught by the vectors (rust fails exactly 10 cases: valid-v7-cold-dns-floor rollback-v5-cold-min-lowered complete-absent-excluded-cold rollback-cold-then-warm floor-unreadable-highest-seen-string floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-too-large floor-null-is-cold floor-absent-is-cold)
 
 == SABOTAGE missing-key-as-min0 (rust): must FAIL
 FAIL  no-key-record                  verified [warm] binding=verified rollback=checked   (expected not-checked (no-key-record) binding=unche
@@ -588,8 +654,9 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
   FAIL  step 1: verified [warm] binding=verified rollback=checked -> highest_seen=7   (expected not-checked (no-key-record) binding=unchecke
 FAIL  floor-unverifiable-warm-with-valid-4524-proof verified [warm] binding=verified rollback=checked   (expected not-checked (no-key-record
 FAIL  floor-unverifiable-pinned-no-key-record refused-rollback (below-pinned-floor) binding=mismatch rollback=refused/below-pinned-floor   (
-rust [SABOTAGE=missing-key-as-min0]: 74/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
-sabotage missing-key-as-min0 caught by the vectors (rust fails exactly 9 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record)
+FAIL  floor-unreadable-step6-with-valid-4524-proof not-checked-cold-floor [dns-only] binding=verified rollback=refused/floor-unreadable   (e
+rust [SABOTAGE=missing-key-as-min0]: 81/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage missing-key-as-min0 caught by the vectors (rust fails exactly 10 cases: rollback-v5-cold-no-floor rollback-v5-warm-no-floor no-key-record stripped-record-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unreadable-step6-with-valid-4524-proof)
 
 == SABOTAGE unverified-record-accuses (rust): must FAIL
 FAIL  no-key-record                  refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expected not-checke
@@ -602,14 +669,15 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
   FAIL  step 1: refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record -> highest_seen=7   (expected not-checked (
 FAIL  floor-unverifiable-warm-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expe
 FAIL  floor-unverifiable-pinned-no-key-record refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expected n
-rust [SABOTAGE=unverified-record-accuses]: 74/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
-sabotage unverified-record-accuses caught by the vectors (rust fails exactly 9 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record)
+FAIL  floor-unreadable-step6-with-valid-4524-proof refused-rollback (no-key-record) binding=mismatch rollback=refused/no-key-record   (expec
+rust [SABOTAGE=unverified-record-accuses]: 81/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage unverified-record-accuses caught by the vectors (rust fails exactly 10 cases: stripped-record-with-valid-4524-proof no-key-record rollback-v5-cold-no-floor rollback-v5-warm-no-floor record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unreadable-step6-with-valid-4524-proof)
 
 == SABOTAGE unsupported-accuses (rust): must FAIL
 FAIL  unknown-alg-with-valid-4524-proof refused-rollback (unsupported-alg) binding=mismatch rollback=refused/unsupported-alg   (expected not
 FAIL  unknown-version-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version   (
 FAIL  v2-renamed-fields-with-valid-4524-proof refused-rollback (unsupported-version) binding=mismatch rollback=refused/unsupported-version  
-rust [SABOTAGE=unsupported-accuses]: 80/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+rust [SABOTAGE=unsupported-accuses]: 88/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 sabotage unsupported-accuses caught by the vectors (rust fails exactly 3 cases: unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof)
 
 == SABOTAGE manifest-overrides-4524 (rust): must FAIL
@@ -622,14 +690,14 @@ FAIL  bad-signature-with-valid-4524-proof refused-signature (bad-signature) bind
 FAIL  k-not-base64url-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=refused/floor-unverifiable   (expected re
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=refused/floor-unverifia
 FAIL  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=malformed rollback=not-checked/signature-not-verified   (expect
-rust [SABOTAGE=manifest-overrides-4524]: 74/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+rust [SABOTAGE=manifest-overrides-4524]: 82/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 sabotage manifest-overrides-4524 caught by the vectors (rust fails exactly 9 cases: malformed-with-4524-mismatch bad-signature-with-4524-mismatch origin-mismatch-with-4524-mismatch not-listed-with-4524-mismatch verified-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url-with-valid-4524-proof floor-unverifiable-pinned-bad-key-with-valid-4524-proof cold-bad-key-with-valid-4524-proof)
 
 == SABOTAGE schema-before-version (rust): must FAIL
 FAIL  v2-renamed-fields              refused-malformed (schema) binding=malformed rollback=not-checked/malformed   (expected not-checked (un
 FAIL  v2-renamed-fields-with-valid-4524-proof refused-malformed (schema) binding=verified rollback=not-checked/malformed   (expected not-che
 FAIL  v2-minimal                     refused-malformed (schema) binding=malformed rollback=not-checked/malformed   (expected not-checked (un
-rust [SABOTAGE=schema-before-version]: 80/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+rust [SABOTAGE=schema-before-version]: 88/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 sabotage schema-before-version caught by the vectors (rust fails exactly 3 cases: v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
 
 == SABOTAGE not-checked-resets-floor (rust): must FAIL
@@ -642,7 +710,7 @@ FAIL  warm-not-checked-keeps-floor   not-checked-cold-floor [dns-only] binding=v
 FAIL  refused-fetch-keeps-floor      not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor
   FAIL  step 1: refused-malformed (invalid-json) binding=malformed rollback=not-checked/malformed -> highest_seen=null   (expected refused-m
   FAIL  step 2: not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent-floor -> highest_seen=5   
-rust [SABOTAGE=not-checked-resets-floor]: 80/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+rust [SABOTAGE=not-checked-resets-floor]: 88/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 sabotage not-checked-resets-floor caught by the vectors (rust fails exactly 3 cases: warm-not-checked-keeps-floor refused-fetch-keeps-floor rollback-cold-then-warm)
 
 == SABOTAGE floor-skipped (rust): must FAIL
@@ -667,7 +735,7 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
 FAIL  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record   (expec
 FAIL  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=unchecked rollback=not-checked/no-key-record   (expected n
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=not-checked/signature-no
-rust [SABOTAGE=floor-skipped]: 63/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+rust [SABOTAGE=floor-skipped]: 71/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 sabotage floor-skipped caught by the vectors (rust fails exactly 20 cases: tampered-entry wrong-key no-key-record alg-mismatch mldsa65-key-hash-mismatch mldsa65-tampered rollback-v5-warm-no-floor bad-signature-with-4524-mismatch bad-signature-with-valid-4524-proof k-not-base64url k-wrong-length h-without-pub h-not-sha256 k-not-base64url-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-pinned-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-accuses (rust): must FAIL
@@ -691,14 +759,14 @@ FAIL  warm-not-checked-keeps-floor   refused-rollback (below-highest-seen) bindi
 FAIL  floor-unverifiable-warm-with-valid-4524-proof not-checked (no-key-record) binding=mismatch rollback=refused/floor-unverifiable   (expe
 FAIL  floor-unverifiable-pinned-no-key-record not-checked (no-key-record) binding=mismatch rollback=refused/floor-unverifiable   (expected n
 FAIL  floor-unverifiable-pinned-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=mismatch rollback=refused/floor-unverifiab
-rust [SABOTAGE=floor-unverifiable-accuses]: 64/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+rust [SABOTAGE=floor-unverifiable-accuses]: 72/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 sabotage floor-unverifiable-accuses caught by the vectors (rust fails exactly 19 cases: tampered-entry wrong-key no-key-record alg-mismatch mldsa65-key-hash-mismatch mldsa65-tampered rollback-v5-warm-no-floor bad-signature-with-valid-4524-proof k-not-base64url k-wrong-length h-without-pub h-not-sha256 k-not-base64url-with-valid-4524-proof record-duplicate-tag record-two-valid warm-not-checked-keeps-floor floor-unverifiable-warm-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-pinned-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-cold (rust): must FAIL
 FAIL  rollback-v5-cold-no-floor      not-checked (no-key-record) binding=unchecked rollback=refused/floor-unverifiable   (expected not-check
 FAIL  stripped-record-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=refused/floor-unverifiable   (expected not
 FAIL  cold-bad-key-with-valid-4524-proof refused-signature (bad-key) binding=verified rollback=refused/floor-unverifiable   (expected refuse
-rust [SABOTAGE=floor-unverifiable-cold]: 80/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+rust [SABOTAGE=floor-unverifiable-cold]: 88/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 sabotage floor-unverifiable-cold caught by the vectors (rust fails exactly 3 cases: rollback-v5-cold-no-floor stripped-record-with-valid-4524-proof cold-bad-key-with-valid-4524-proof)
 
 == SABOTAGE floor-unverifiable-body-side (rust): must FAIL
@@ -709,13 +777,23 @@ FAIL  unknown-version-with-valid-4524-proof not-checked (unsupported-version) bi
 FAIL  v2-renamed-fields              not-checked (unsupported-version) binding=unchecked rollback=refused/floor-unverifiable   (expected not
 FAIL  v2-renamed-fields-with-valid-4524-proof not-checked (unsupported-version) binding=verified rollback=refused/floor-unverifiable   (expe
 FAIL  v2-minimal                     not-checked (unsupported-version) binding=unchecked rollback=refused/floor-unverifiable   (expected not
-rust [SABOTAGE=floor-unverifiable-body-side]: 76/83 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+rust [SABOTAGE=floor-unverifiable-body-side]: 84/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
 sabotage floor-unverifiable-body-side caught by the vectors (rust fails exactly 7 cases: unknown-alg unknown-version unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields v2-renamed-fields-with-valid-4524-proof v2-minimal)
 
+== SABOTAGE floor-unreadable-as-cold (rust): must FAIL
+FAIL  floor-unreadable-highest-seen-string not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independent
+FAIL  floor-unreadable-highest-seen-negative not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independe
+FAIL  floor-unreadable-highest-seen-fraction not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independe
+FAIL  floor-unreadable-highest-seen-too-large not-checked-cold-floor [dns-only] binding=verified rollback=not-checked-cold-floor/no-independ
+FAIL  floor-unreadable-pinned-string verified [warm] binding=verified rollback=checked   (expected verified [warm] binding=verified rollback
+FAIL  floor-unreadable-step6-with-valid-4524-proof not-checked (no-key-record) binding=verified rollback=not-checked/no-key-record   (expect
+rust [SABOTAGE=floor-unreadable-as-cold]: 85/91 vectors reproduce the expected outcome (Ed25519: ed25519-dalek 2.2.0, ML-DSA-65: fips204 0.4.6)
+sabotage floor-unreadable-as-cold caught by the vectors (rust fails exactly 6 cases: floor-unreadable-highest-seen-string floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-too-large floor-unreadable-pinned-string floor-unreadable-step6-with-valid-4524-proof)
+
 == sabotage failure sets: node, python and rust must be identical
-collapse-rollback: identical (complete-absent-excluded-cold rollback-cold-then-warm rollback-v5-cold-min-lowered valid-v7-cold-dns-floor )
-missing-key-as-min0: identical (floor-unverifiable-pinned-no-key-record floor-unverifiable-warm-with-valid-4524-proof no-key-record record-duplicate-tag record-two-valid rollback-v5-cold-no-floor rollback-v5-warm-no-floor stripped-record-with-valid-4524-proof warm-not-checked-keeps-floor )
-unverified-record-accuses: identical (floor-unverifiable-pinned-no-key-record floor-unverifiable-warm-with-valid-4524-proof no-key-record record-duplicate-tag record-two-valid rollback-v5-cold-no-floor rollback-v5-warm-no-floor stripped-record-with-valid-4524-proof warm-not-checked-keeps-floor )
+collapse-rollback: identical (complete-absent-excluded-cold floor-absent-is-cold floor-null-is-cold floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-string floor-unreadable-highest-seen-too-large rollback-cold-then-warm rollback-v5-cold-min-lowered valid-v7-cold-dns-floor )
+missing-key-as-min0: identical (floor-unreadable-step6-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-warm-with-valid-4524-proof no-key-record record-duplicate-tag record-two-valid rollback-v5-cold-no-floor rollback-v5-warm-no-floor stripped-record-with-valid-4524-proof warm-not-checked-keeps-floor )
+unverified-record-accuses: identical (floor-unreadable-step6-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-warm-with-valid-4524-proof no-key-record record-duplicate-tag record-two-valid rollback-v5-cold-no-floor rollback-v5-warm-no-floor stripped-record-with-valid-4524-proof warm-not-checked-keeps-floor )
 unsupported-accuses: identical (unknown-alg-with-valid-4524-proof unknown-version-with-valid-4524-proof v2-renamed-fields-with-valid-4524-proof )
 manifest-overrides-4524: identical (bad-signature-with-4524-mismatch bad-signature-with-valid-4524-proof cold-bad-key-with-valid-4524-proof floor-unverifiable-pinned-bad-key-with-valid-4524-proof k-not-base64url-with-valid-4524-proof malformed-with-4524-mismatch not-listed-with-4524-mismatch origin-mismatch-with-4524-mismatch verified-with-4524-mismatch )
 schema-before-version: identical (v2-minimal v2-renamed-fields v2-renamed-fields-with-valid-4524-proof )
@@ -724,5 +802,6 @@ floor-skipped: identical (alg-mismatch bad-signature-with-4524-mismatch bad-sign
 floor-unverifiable-accuses: identical (alg-mismatch bad-signature-with-valid-4524-proof floor-unverifiable-pinned-bad-key-with-valid-4524-proof floor-unverifiable-pinned-no-key-record floor-unverifiable-warm-with-valid-4524-proof h-not-sha256 h-without-pub k-not-base64url k-not-base64url-with-valid-4524-proof k-wrong-length mldsa65-key-hash-mismatch mldsa65-tampered no-key-record record-duplicate-tag record-two-valid rollback-v5-warm-no-floor tampered-entry warm-not-checked-keeps-floor wrong-key )
 floor-unverifiable-cold: identical (cold-bad-key-with-valid-4524-proof rollback-v5-cold-no-floor stripped-record-with-valid-4524-proof )
 floor-unverifiable-body-side: identical (unknown-alg unknown-alg-with-valid-4524-proof unknown-version unknown-version-with-valid-4524-proof v2-minimal v2-renamed-fields v2-renamed-fields-with-valid-4524-proof )
+floor-unreadable-as-cold: identical (floor-unreadable-highest-seen-fraction floor-unreadable-highest-seen-negative floor-unreadable-highest-seen-string floor-unreadable-highest-seen-too-large floor-unreadable-pinned-string floor-unreadable-step6-with-valid-4524-proof )
 
-all checks passed: all three verifiers reproduce every vector, and all eleven sabotages fail exactly their cases
+all checks passed: all three verifiers reproduce every vector, and all twelve sabotages fail exactly their cases

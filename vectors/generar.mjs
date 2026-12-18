@@ -477,6 +477,33 @@ for (const v of vectors.slice(-4)) v.expected = combine4524(v.expected, v.input.
 // D2 over every single-shot vector (steps vectors apply it per step in addSteps).
 for (const v of vectors) if (!v.input.steps) v.expected = floorUnverifiable(v.expected, v.input.client);
 
+// --- v1.5.0, "Unreadable floor" (found by the D2 red team). A stored highest_seen or pinned_floor that is present but
+// isn't an integer in 0..2^53-1 (text, negative, a fraction, 2^53) is unreadable. Its value is never used, and it
+// never makes the client cold: rollback is refused (floor-unreadable) on every path except a step-8 refusal, and
+// highest_seen is not updated. outcome, reason, freshness and binding are what the floors the client can read give.
+// These cases come after the D2 pass on purpose: floor-unreadable takes precedence over floor-unverifiable.
+const UNREADABLE = 'PROPOSAL.md "Client state", unreadable floor (v1.5.0, found by the D2 red team)';
+const unreadable = (e) => ({ ...e, rollback: 'refused', rollback_reason: 'floor-unreadable' });
+const pushU = (id, description, input, expected) => vectors.push({ id, description, credit: UNREADABLE, input, expected });
+const coldListed = exp(['not-checked-cold-floor', null, 'dns-only']);
+pushU('floor-unreadable-highest-seen-string', 'Stored highest_seen is the text "7", not an integer: an unreadable floor, not a cold client. v7 is signed and listed and DNS min is the only floor the client can use, so outcome not-checked-cold-floor and binding verified, but rollback refused (floor-unreadable) and highest_seen is not updated.',
+  { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: dnsA(7), client: { highest_seen: '7', pinned_floor: null } }, unreadable(coldListed));
+pushU('floor-unreadable-highest-seen-negative', 'Stored highest_seen is -1, outside 0..2^53-1. The attacker serves the restored v5 with DNS min lowered to 5: a cold client would report not-checked-cold-floor; this one has a floor it cannot read, so rollback refused (floor-unreadable). binding unchanged.',
+  { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), client: { highest_seen: -1, pinned_floor: null } }, unreadable(coldListed));
+pushU('floor-unreadable-highest-seen-fraction', 'Stored highest_seen is 7.5, not an integer: rollback refused (floor-unreadable).',
+  { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: dnsA(7), client: { highest_seen: 7.5, pinned_floor: null } }, unreadable(coldListed));
+pushU('floor-unreadable-highest-seen-too-large', 'Stored highest_seen is 2^53, above 2^53-1: rollback refused (floor-unreadable).',
+  { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: dnsA(7), client: { highest_seen: 2 ** 53, pinned_floor: null } }, unreadable(coldListed));
+pushU('floor-unreadable-pinned-string', 'highest_seen 7 is readable, pinned_floor is the text "7". v7 verifies against highest_seen (verified [warm]), but one stored floor is unreadable: rollback refused (floor-unreadable), binding verified.',
+  { request: req(ADDR_CURRENT), manifest_text: text(m7), dns: dnsA(7), client: { highest_seen: 7, pinned_floor: '7' } }, unreadable(exp(['verified', null, 'warm'])));
+pushU('floor-unreadable-step6-with-valid-4524-proof', 'Stored highest_seen is the text "7" and the key record is deleted, next to a valid #4524 proof. Step 6: not-checked (no-key-record), binding verified (rule 4). floor-unreadable takes precedence over floor-unverifiable.',
+  with4524({ request: req(ADDR_CURRENT), manifest_text: text(m7), dns: {}, client: { highest_seen: '7', pinned_floor: null } }, 'verified'),
+  unreadable({ ...exp(['not-checked', 'no-key-record']), binding: 'verified' }));
+pushU('floor-null-is-cold', 'Guard: highest_seen and pinned_floor are null, which is no floor, not an unreadable one. The restored v5 with DNS min 5 is not-checked-cold-floor, exactly as rollback-v5-cold-min-lowered.',
+  { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), client: { highest_seen: null, pinned_floor: null } }, coldListed);
+pushU('floor-absent-is-cold', 'Guard: the client object has neither member. Absent is no floor, like null: not-checked-cold-floor.',
+  { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), client: {} }, coldListed);
+
 const out = {
   name: 'x402 signed payout manifest: test vectors',
   version: 1,
@@ -497,7 +524,8 @@ const out = {
     'rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564.',
     'v1.4.0, combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add a mismatch; (3) verified and not-checked-cold-floor give verified; (4) every other outcome passes input.payout_proof_4524 through, or the binding of the outcomes table when there is none. When rule 1 overrides a manifest that verified, the outcome is binding-mismatch (rollback checked or not-checked-cold-floor; highest_seen is still updated).',
     'v1.4.0: step 2 is strict JSON, at most 65,536 bytes (larger is refused-malformed, reason too-large, before parsing) and an integer v; step 3 (v other than 1: not-checked) runs before the v1 schema. Key records follow the ABNF in PROPOSAL.md. A k= that does not decode to the key length is refused-signature (bad-key). Cases 1 to 41 are byte-identical to v1.3.0.',
-    'v1.5.0, D2: a client with a floor (highest_seen or pinned_floor) whose fetch stops at step 6 (no valid key record) or step 7 (refused-signature) reports rollback refused, rollback_reason floor-unverifiable. outcome, reason, freshness and binding are unchanged (binding still follows rule 4, never a mismatch on this account). A cold client and steps 3 and 5 are unchanged. Only rollback and rollback_reason change in cases 1 to 79 (plus the description of three of them); cases 80 to 83 are new.',
+    'v1.5.0, unreadable floor: client.highest_seen or client.pinned_floor that is present but is not an integer in 0..2^53-1 (text, negative, fraction, 2^53) is an unreadable floor, never no floor. rollback is refused with rollback_reason floor-unreadable on every path except a step-8 refusal (which keeps its own reason), it takes precedence over floor-unverifiable, and highest_seen is not updated. outcome, reason, freshness and binding are those the readable floors give. null or absent is no floor. Cases 84 to 91.',
+'v1.5.0, D2: a client with a floor (highest_seen or pinned_floor) whose fetch stops at step 6 (no valid key record) or step 7 (refused-signature) reports rollback refused, rollback_reason floor-unverifiable. outcome, reason, freshness and binding are unchanged (binding still follows rule 4, never a mismatch on this account). A cold client and steps 3 and 5 are unchanged. Only rollback and rollback_reason change in cases 1 to 79 (plus the description of three of them); cases 80 to 83 are new.',
   ],
   keys: [A, B, C, D].map((k) => ({ name: k.name, alg: k.alg, seed_label: label(k.name), seed_hex: k.seed_hex, public_key_b64url: b64u(k.pub), public_key_sha256: hex(sha(k.pub)) })),
   vectors,

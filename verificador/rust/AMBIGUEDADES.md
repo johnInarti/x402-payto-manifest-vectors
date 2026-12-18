@@ -16,7 +16,8 @@ vectors that pin it. `PROPOSAL.md` carries the rules; the three verifiers implem
 Still open: A4, A5, A7, B1 (partly: the reasons are now listed in the outcomes table), B2, B5, C5.
 
 **v1.5.0.** D2 is resolved: new section "Unverifiable floor" in `PROPOSAL.md`, 17 changed cases, 4 new vectors and four
-sabotages, all three verifiers at 83/83 (see D2 below).
+sabotages. D3 (an unreadable stored floor), found by the D2 red team, is resolved too: 8 vectors and one sabotage.
+All three verifiers reproduce 91/91 (see D2 and D3 below).
 
 "Refs" means the Node and Python verifiers, which follow the same choices unless noted.
 
@@ -277,3 +278,17 @@ sabotages, all three verifiers at 83/83 (see D2 below).
   Sabotages, the same sets in all three verifiers: `floor-unverifiable-accuses` (the leak into a binding mismatch, 19
   cases), `floor-skipped` (the v1.4.0 behaviour, 20), `floor-unverifiable-cold` (3, including case 36) and
   `floor-unverifiable-body-side` (7).
+
+### D3. A stored floor the client can't read — found and resolved in v1.5.0
+
+- Found by the D2 red team: with `highest_seen` given as the text `"7"`, Node and Python read a floor and Rust read no
+  floor (a cold client, fail-open). The v1.4.0 Python verifier stopped with a `TypeError`. The text only said that a
+  client that can't *persist* `highest_seen` is cold.
+- **Resolved (v1.5.0)**, "Client state" in `PROPOSAL.md`: a `highest_seen` or `pinned_floor` that is present but isn't an
+  integer in 0..2^53−1 is an unreadable floor, never "no floor". `rollback: refused`, `rollback_reason: floor-unreadable`
+  on every path (a step-8 refusal against a readable floor keeps its own reason; `floor-unreadable` wins over
+  `floor-unverifiable`), SHOULD NOT pay without confirmation, `highest_seen` not updated; `outcome`, `reason`,
+  `freshness` and `binding` from the readable floors. `null` or absent is no floor. A separate reason because it
+  applies on every path and its remedy is the client's own state.
+- Vectors 84 to 91 (`floor-unreadable-*`, `floor-null-is-cold`, `floor-absent-is-cold`). Sabotage
+  `floor-unreadable-as-cold` fails exactly the six `floor-unreadable-*` cases in all three verifiers.

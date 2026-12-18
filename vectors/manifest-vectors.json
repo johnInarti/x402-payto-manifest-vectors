@@ -18,6 +18,7 @@
     "rollback-v5-cold-no-floor and rollback-v5-warm-no-floor: case proposed by vina (via zambodotdev, Colony thread), ruled in x402-foundation/x402#4564.",
     "v1.4.0, combining with #4524 (D1): (1) a #4524 mismatch is never lifted; (2) only refused-rollback and excluded add a mismatch; (3) verified and not-checked-cold-floor give verified; (4) every other outcome passes input.payout_proof_4524 through, or the binding of the outcomes table when there is none. When rule 1 overrides a manifest that verified, the outcome is binding-mismatch (rollback checked or not-checked-cold-floor; highest_seen is still updated).",
     "v1.4.0: step 2 is strict JSON, at most 65,536 bytes (larger is refused-malformed, reason too-large, before parsing) and an integer v; step 3 (v other than 1: not-checked) runs before the v1 schema. Key records follow the ABNF in PROPOSAL.md. A k= that does not decode to the key length is refused-signature (bad-key). Cases 1 to 41 are byte-identical to v1.3.0.",
+    "v1.5.0, unreadable floor: client.highest_seen or client.pinned_floor that is present but is not an integer in 0..2^53-1 (text, negative, fraction, 2^53) is an unreadable floor, never no floor. rollback is refused with rollback_reason floor-unreadable on every path except a step-8 refusal (which keeps its own reason), it takes precedence over floor-unverifiable, and highest_seen is not updated. outcome, reason, freshness and binding are those the readable floors give. null or absent is no floor. Cases 84 to 91.",
     "v1.5.0, D2: a client with a floor (highest_seen or pinned_floor) whose fetch stops at step 6 (no valid key record) or step 7 (refused-signature) reports rollback refused, rollback_reason floor-unverifiable. outcome, reason, freshness and binding are unchanged (binding still follows rule 4, never a mismatch on this account). A cold client and steps 3 and 5 are unchanged. Only rollback and rollback_reason change in cases 1 to 79 (plus the description of three of them); cases 80 to 83 are new."
   ],
   "keys": [
@@ -2794,6 +2795,252 @@
         "binding": "verified",
         "rollback": "not-checked",
         "rollback_reason": "signature-not-verified"
+      }
+    },
+    {
+      "id": "floor-unreadable-highest-seen-string",
+      "description": "Stored highest_seen is the text \"7\", not an integer: an unreadable floor, not a cold client. v7 is signed and listed and DNS min is the only floor the client can use, so outcome not-checked-cold-floor and binding verified, but rollback refused (floor-unreadable) and highest_seen is not updated.",
+      "credit": "PROPOSAL.md \"Client state\", unreadable floor (v1.5.0, found by the D2 red team)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+          ]
+        },
+        "client": {
+          "highest_seen": "7",
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "not-checked-cold-floor",
+        "reason": null,
+        "freshness": "dns-only",
+        "binding": "verified",
+        "rollback": "refused",
+        "rollback_reason": "floor-unreadable"
+      }
+    },
+    {
+      "id": "floor-unreadable-highest-seen-negative",
+      "description": "Stored highest_seen is -1, outside 0..2^53-1. The attacker serves the restored v5 with DNS min lowered to 5: a cold client would report not-checked-cold-floor; this one has a floor it cannot read, so rollback refused (floor-unreadable). binding unchanged.",
+      "credit": "PROPOSAL.md \"Client state\", unreadable floor (v1.5.0, found by the D2 red team)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=5"
+          ]
+        },
+        "client": {
+          "highest_seen": -1,
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "not-checked-cold-floor",
+        "reason": null,
+        "freshness": "dns-only",
+        "binding": "verified",
+        "rollback": "refused",
+        "rollback_reason": "floor-unreadable"
+      }
+    },
+    {
+      "id": "floor-unreadable-highest-seen-fraction",
+      "description": "Stored highest_seen is 7.5, not an integer: rollback refused (floor-unreadable).",
+      "credit": "PROPOSAL.md \"Client state\", unreadable floor (v1.5.0, found by the D2 red team)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+          ]
+        },
+        "client": {
+          "highest_seen": 7.5,
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "not-checked-cold-floor",
+        "reason": null,
+        "freshness": "dns-only",
+        "binding": "verified",
+        "rollback": "refused",
+        "rollback_reason": "floor-unreadable"
+      }
+    },
+    {
+      "id": "floor-unreadable-highest-seen-too-large",
+      "description": "Stored highest_seen is 2^53, above 2^53-1: rollback refused (floor-unreadable).",
+      "credit": "PROPOSAL.md \"Client state\", unreadable floor (v1.5.0, found by the D2 red team)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+          ]
+        },
+        "client": {
+          "highest_seen": 9007199254740992,
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "not-checked-cold-floor",
+        "reason": null,
+        "freshness": "dns-only",
+        "binding": "verified",
+        "rollback": "refused",
+        "rollback_reason": "floor-unreadable"
+      }
+    },
+    {
+      "id": "floor-unreadable-pinned-string",
+      "description": "highest_seen 7 is readable, pinned_floor is the text \"7\". v7 verifies against highest_seen (verified [warm]), but one stored floor is unreadable: rollback refused (floor-unreadable), binding verified.",
+      "credit": "PROPOSAL.md \"Client state\", unreadable floor (v1.5.0, found by the D2 red team)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=7"
+          ]
+        },
+        "client": {
+          "highest_seen": 7,
+          "pinned_floor": "7"
+        }
+      },
+      "expected": {
+        "outcome": "verified",
+        "reason": null,
+        "freshness": "warm",
+        "binding": "verified",
+        "rollback": "refused",
+        "rollback_reason": "floor-unreadable"
+      }
+    },
+    {
+      "id": "floor-unreadable-step6-with-valid-4524-proof",
+      "description": "Stored highest_seen is the text \"7\" and the key record is deleted, next to a valid #4524 proof. Step 6: not-checked (no-key-record), binding verified (rule 4). floor-unreadable takes precedence over floor-unverifiable.",
+      "credit": "PROPOSAL.md \"Client state\", unreadable floor (v1.5.0, found by the D2 red team)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x523528dbadea045ab0b2f9b6f21a70150fc40d34",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x523528dbadea045ab0b2f9b6f21a70150fc40d34\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-17T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":7,\"sig\":\"dOLoU-tTwWWjOTSgJ88B0iUk7WhMUlspQZ-Idt3jYnrv819tdTCeAJwrEXJAU2kHv6V-sYXbBsDaJky8SznyDw\",\"v\":1}",
+        "dns": {
+          "_x402-payto.api.example.com": [
+            "v=x402payto1; a=0x523528dbadea045ab0b2f9b6f21a70150fc40d34; d=2026-11-17"
+          ]
+        },
+        "client": {
+          "highest_seen": "7",
+          "pinned_floor": null
+        },
+        "payout_proof_4524": "verified"
+      },
+      "expected": {
+        "outcome": "not-checked",
+        "reason": "no-key-record",
+        "freshness": null,
+        "binding": "verified",
+        "rollback": "refused",
+        "rollback_reason": "floor-unreadable"
+      }
+    },
+    {
+      "id": "floor-null-is-cold",
+      "description": "Guard: highest_seen and pinned_floor are null, which is no floor, not an unreadable one. The restored v5 with DNS min 5 is not-checked-cold-floor, exactly as rollback-v5-cold-min-lowered.",
+      "credit": "PROPOSAL.md \"Client state\", unreadable floor (v1.5.0, found by the D2 red team)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=5"
+          ]
+        },
+        "client": {
+          "highest_seen": null,
+          "pinned_floor": null
+        }
+      },
+      "expected": {
+        "outcome": "not-checked-cold-floor",
+        "reason": null,
+        "freshness": "dns-only",
+        "binding": "verified",
+        "rollback": "not-checked-cold-floor",
+        "rollback_reason": "no-independent-floor"
+      }
+    },
+    {
+      "id": "floor-absent-is-cold",
+      "description": "Guard: the client object has neither member. Absent is no floor, like null: not-checked-cold-floor.",
+      "credit": "PROPOSAL.md \"Client state\", unreadable floor (v1.5.0, found by the D2 red team)",
+      "input": {
+        "request": {
+          "resource": "https://api.example.com/v1/forecast",
+          "network": "eip155:8453",
+          "payTo": "0x06668efe31b96082b7604e0e4b870e05f8076fca",
+          "asset": "eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+        },
+        "manifest_text": "{\"alg\":\"Ed25519\",\"complete\":true,\"entries\":[{\"address\":\"0x06668efe31b96082b7604e0e4b870e05f8076fca\",\"asset\":\"eip155:8453/erc20:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"network\":\"eip155:8453\"},{\"address\":\"Fq8Xr4d9mVb2LkTzWcN7pQh3sYeJ6uRaG5oKiB1nDxEt\",\"network\":\"solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp\"}],\"issued_at\":\"2026-11-15T00:00:00Z\",\"kid\":\"s1._x402key.api.example.com\",\"origin\":\"https://api.example.com\",\"sequence\":5,\"sig\":\"CaPoSlgrSpKlVrQXiAZ7-Cc3jXkUtvNHzVrCLcgyhrBta_64zrAdwe82Pbz6QJkUqb35sx_IFOjX9fPJuP6iDg\",\"v\":1}",
+        "dns": {
+          "s1._x402key.api.example.com": [
+            "v=x402key1; alg=Ed25519; k=31FCCgwKrLMg5h4ImK3tL3q75G2S_ZeUIG8mIHjFJm4; use=payto; min=5"
+          ]
+        },
+        "client": {}
+      },
+      "expected": {
+        "outcome": "not-checked-cold-floor",
+        "reason": null,
+        "freshness": "dns-only",
+        "binding": "verified",
+        "rollback": "not-checked-cold-floor",
+        "rollback_reason": "no-independent-floor"
       }
     }
   ]

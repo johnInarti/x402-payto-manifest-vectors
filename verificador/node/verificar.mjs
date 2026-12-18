@@ -176,6 +176,7 @@ function addrEq(network, a, b) {
 //   floor-unverifiable-accuses  lets floor-unverifiable leak into binding: reports binding mismatch for it (D2)
 //   floor-unverifiable-cold     applies floor-unverifiable to a cold client too, which has no floor (D2)
 //   floor-unverifiable-body-side  applies floor-unverifiable at steps 3 and 5 too (unsupported v or alg) (D2)
+//   floor-unreadable-as-cold  treats a stored floor it can't read (not an integer in 0..2^53-1) as no floor at all
 const SABOTAGE = process.env.X402_SABOTAGE ?? '';
 
 // Each return names both fields itself: `binding` (#4524 vocabulary) and `rollback` (+ rollback_reason).
@@ -186,7 +187,19 @@ const SABOTAGE = process.env.X402_SABOTAGE ?? '';
 // mismatch; (3) verified and not-checked-cold-floor give verified; (4) everything else passes the #4524 result
 // through, or keeps the table's binding without one. Rule 1 over a verified manifest is binding-mismatch.
 export function verify(input) {
-  const res = floorUnverifiable(verifyManifest(input), input.client);
+  // Client state: a stored floor that isn't an integer in 0..2^53-1 is unreadable. It is never used as a value,
+  // and it is never "no floor": the client is not cold on its account ("Unreadable floor").
+  const hs = readFloor(input.client.highest_seen), pf = readFloor(input.client.pinned_floor);
+  const unreadable = (hs.unreadable || pf.unreadable) && SABOTAGE !== 'floor-unreadable-as-cold';
+  const client = { highest_seen: hs.value, pinned_floor: pf.value };
+  let res = verifyManifest({ ...input, client });
+  res = floorUnverifiable(res, { highest_seen: unreadable ? 0 : client.highest_seen, pinned_floor: client.pinned_floor });
+  // An unreadable floor: rollback refused (floor-unreadable) on every path, except a step-8 refusal, which stays.
+  // highest_seen is not updated from this fetch.
+  if (unreadable && res.outcome !== 'refused-rollback') {
+    res = { ...res, rollback: 'refused', rollback_reason: 'floor-unreadable' };
+    delete res.seq;
+  }
   const p = input.payout_proof_4524;
   if (SABOTAGE === 'manifest-overrides-4524') {
     if (res.outcome === 'not-checked' && p != null) res.binding = p;
@@ -201,6 +214,13 @@ export function verify(input) {
   else if (p != null) res.binding = p;
   if (SABOTAGE === 'floor-unverifiable-accuses' && res.rollback_reason === 'floor-unverifiable') res.binding = 'mismatch';
   return res;
+}
+
+// null or absent: no floor. An integer in 0..2^53-1: the floor. Anything else: unreadable.
+function readFloor(v) {
+  if (v === null || v === undefined) return { value: null, unreadable: false };
+  if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) return { value: v, unreadable: false };
+  return { value: null, unreadable: true };
 }
 
 // D2 (v1.5.0, PROPOSAL.md "Unverifiable floor"): a client with a floor (highest_seen or pinned_floor) whose fetch
@@ -316,7 +336,8 @@ export function runVector(v) {
   let ok = true; const detail = []; let got;
   v.input.steps.forEach((st, i) => {
     const res = verify({ ...st, client });
-    if (res.seq !== undefined) client = { ...client, highest_seen: client.highest_seen == null ? res.seq : Math.max(client.highest_seen, res.seq) };
+    const hs = readFloor(client.highest_seen).value; // an unreadable value is never used as a number
+    if (res.seq !== undefined) client = { ...client, highest_seen: hs == null ? res.seq : Math.max(hs, res.seq) };
     else if (SABOTAGE === 'not-checked-resets-floor') client = { ...client, highest_seen: null };
     got = pick(res);
     const exp = v.expected.steps[i];

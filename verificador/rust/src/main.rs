@@ -46,12 +46,17 @@ enum Sabotage {
     FloorUnverifiableCold,
     /// Applies floor-unverifiable at steps 3 and 5 too (unsupported v or alg), which are body-side (D2).
     FloorUnverifiableBodySide,
+    /// Treats a stored floor it can't read (not an integer in 0..2^53-1) as no floor at all.
+    FloorUnreadableAsCold,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Client {
     highest_seen: Option<i64>,
     pinned_floor: Option<i64>,
+    /// A stored floor is present but isn't an integer in 0..2^53-1. Its value is never used, and it never makes
+    /// the client cold ("Unreadable floor").
+    unreadable: bool,
 }
 
 struct Request {
@@ -768,14 +773,26 @@ fn floor_unverifiable(mut o: Outcome, client: &Client, sabotage: Sabotage) -> Ou
 
 // ---------------------------------------------------------------- vectors harness
 
-fn opt_i64(v: &serde_json::Value) -> Option<i64> {
-    v.as_i64()
+/// null or absent: no floor. An integer in 0..2^53-1: the floor. Anything else: unreadable.
+fn read_floor(v: &serde_json::Value) -> (Option<i64>, bool) {
+    const MAX_SAFE: u64 = (1u64 << 53) - 1;
+    match v {
+        serde_json::Value::Null => (None, false),
+        serde_json::Value::Number(n) => match n.as_u64() {
+            Some(x) if x <= MAX_SAFE => (Some(x as i64), false),
+            _ => (None, true),
+        },
+        _ => (None, true),
+    }
 }
 
 fn client_of(v: &serde_json::Value) -> Client {
+    let (highest_seen, hs_bad) = read_floor(&v["highest_seen"]);
+    let (pinned_floor, pf_bad) = read_floor(&v["pinned_floor"]);
     Client {
-        highest_seen: opt_i64(&v["highest_seen"]),
-        pinned_floor: opt_i64(&v["pinned_floor"]),
+        highest_seen,
+        pinned_floor,
+        unreadable: hs_bad || pf_bad,
     }
 }
 
@@ -815,7 +832,21 @@ fn run_step(
         proof,
         sab,
     );
-    combine_4524(floor_unverifiable(got, client, sab), proof, sab)
+    let unreadable = client.unreadable && sab != Sabotage::FloorUnreadableAsCold;
+    let floor_view = Client {
+        highest_seen: if unreadable { Some(0) } else { client.highest_seen },
+        pinned_floor: client.pinned_floor,
+        unreadable: false,
+    };
+    let mut got = floor_unverifiable(got, &floor_view, sab);
+    // An unreadable floor: rollback refused (floor-unreadable) on every path, except a step-8 refusal, which
+    // stays. highest_seen is not updated from this fetch.
+    if unreadable && got.outcome != "refused-rollback" {
+        got.rollback = "refused";
+        got.rollback_reason = Some("floor-unreadable");
+        got.accepted_sequence = None;
+    }
+    combine_4524(got, proof, sab)
 }
 
 fn matches_expected(got: &Outcome, exp: &serde_json::Value) -> bool {
@@ -876,6 +907,7 @@ fn main() {
         "floor-unverifiable-accuses" => Sabotage::FloorUnverifiableAccuses,
         "floor-unverifiable-cold" => Sabotage::FloorUnverifiableCold,
         "floor-unverifiable-body-side" => Sabotage::FloorUnverifiableBodySide,
+        "floor-unreadable-as-cold" => Sabotage::FloorUnreadableAsCold,
         other => {
             eprintln!("unknown sabotage mode: {other}");
             std::process::exit(2);
