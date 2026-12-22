@@ -48,6 +48,10 @@ enum Sabotage {
     FloorUnverifiableBodySide,
     /// Treats a stored floor it can't read (not an integer in 0..2^53-1) as no floor at all.
     FloorUnreadableAsCold,
+    /// v1.5.1: a #4524 result other than verified or mismatch (malformed, absent, unchecked) counts as mismatch.
+    Other4524Accuses,
+    /// v1.5.1: a #4524 result other than verified or mismatch is ignored, as if the client had none.
+    Other4524Dropped,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -812,6 +816,14 @@ fn run_step(
     proof: Option<&str>,
     sab: Sabotage,
 ) -> Outcome {
+    // Sabotage other-4524-accuses / other-4524-dropped (v1.5.1): a #4524 result other than verified or mismatch
+    // is read as mismatch, or ignored. Applied to the input, so every place that reads the #4524 result sees it.
+    let other = matches!(proof, Some(p) if p != "verified" && p != "mismatch");
+    let proof = match sab {
+        Sabotage::Other4524Accuses if other => Some("mismatch"),
+        Sabotage::Other4524Dropped if other => None,
+        _ => proof,
+    };
     let dns_map = input["dns"].clone();
     let dns = move |name: &str| -> Vec<String> {
         // Names are compared case-insensitively, like DNS.
@@ -908,6 +920,8 @@ fn main() {
         "floor-unverifiable-cold" => Sabotage::FloorUnverifiableCold,
         "floor-unverifiable-body-side" => Sabotage::FloorUnverifiableBodySide,
         "floor-unreadable-as-cold" => Sabotage::FloorUnreadableAsCold,
+        "other-4524-accuses" => Sabotage::Other4524Accuses,
+        "other-4524-dropped" => Sabotage::Other4524Dropped,
         other => {
             eprintln!("unknown sabotage mode: {other}");
             std::process::exit(2);

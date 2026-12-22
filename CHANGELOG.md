@@ -1,5 +1,29 @@
 # Changelog
 
+## v1.5.1 (unreleased)
+
+Two corrections from reviewers. No rule in `PROPOSAL.md` changes, and cases 1 to 91 are byte-identical to v1.5.0.
+
+### Added (vectors)
+
+- Three vectors, cases 92 to 94, for the #4524 results that no vector used: `stripped-record-with-malformed-4524-proof`, `stripped-record-with-absent-4524-proof` and `stripped-record-with-unchecked-4524-proof`. Found by Ryan Gillespie, Optitransfer: `PROPOSAL.md` says `P` can also be `malformed`, `absent` or `unchecked` and rule 4 of "Combining with #4524" passes it through, but `payout_proof_4524` was only ever `verified` or `mismatch`, so a client that mishandled the other three still passed all 91. Each one follows his suggestion and puts the value next to a stripped key record: the inputs of `stripped-record-with-valid-4524-proof` (cold client, key record at `kid` deleted) with the other `payout_proof_4524`. Expected, from step 6, the `not-checked` row of the outcomes table, "Unverifiable key records" and rule 4: `outcome: not-checked`, `reason: no-key-record`, `binding` equal to the #4524 result (`malformed`, `absent`, `unchecked`), `rollback: not-checked` (`no-key-record`). The expected results were written down and hashed before any verifier ran on them. The v1.5.0 verifiers (Node, Python, Rust) passed all three without changes.
+
+### Added (sabotage)
+
+- `other-4524-accuses`: a #4524 result other than `verified` or `mismatch` counts as `mismatch`. Fails exactly the three new cases, in all three verifiers.
+- `other-4524-dropped`: a #4524 result other than `verified` or `mismatch` is ignored, as if the client had none. Fails exactly two: `stripped-record-with-malformed-4524-proof` and `stripped-record-with-absent-4524-proof`. The `unchecked` case can't catch it, because on a stripped record no #4524 result already gives `binding: unchecked`; it is there for `other-4524-accuses`.
+- The new cases join three existing sets: `missing-key-as-min0`, `unverified-record-accuses` and `floor-unverifiable-cold` also fail them (they are stripped records to a cold client, like `stripped-record-with-valid-4524-proof`).
+
+### Fixed (CHANGELOG)
+
+- The v1.5.0 entry said "Eight vectors for the unreadable floor, cases 84 to 91" and then listed six unreadable-floor cases and two cold guards. It now says eight vectors, six for the unreadable floor and two cold guards. Pointed out by Raymond Chang, Codebat Technologies Inc. The same wording in `PROPOSAL.md` ("Vectors") and `README.md` is corrected. Nothing else in the v1.5.0 entry changed.
+
+### Results
+
+- 94 vectors, `release` 1.5.1, `schema_version` still 2.
+- Node: 94/94. Python: 94/94. Rust: 94/94.
+- Sabotage sets, identical in all three verifiers: `collapse-rollback` 10, `missing-key-as-min0` 13, `unverified-record-accuses` 13, `unsupported-accuses` 3, `manifest-overrides-4524` 9, `schema-before-version` 3, `not-checked-resets-floor` 3, `floor-skipped` 20, `floor-unverifiable-accuses` 19, `floor-unverifiable-cold` 6, `floor-unverifiable-body-side` 7, `floor-unreadable-as-cold` 6, `other-4524-accuses` 3, `other-4524-dropped` 2.
+
 ## v1.5.0 (2026-12-18)
 
 D2 from `AMBIGUEDADES.md`: a warm or pinned client's floor when the key record can't be checked. The framing is the (i)/(ii)/(iii) split of a sequence floor by Raymond Chang, Codebat Technologies Inc.: (i) a fresh, durable floor, (ii) a version bound to the signed object, (iii) every path consults the floor. D2 is the (iii) failure: up to v1.4.0 a client that already held a valid floor never got to enforce it when its fetch stopped at step 6 or 7. The relaxation-authority idea is not part of this release.
@@ -22,7 +46,7 @@ Cases 1 to 79 keep their inputs. 17 of them, every warm fetch that stops at step
 
 ### Added
 
-- Eight vectors for the unreadable floor, cases 84 to 91: `floor-unreadable-highest-seen-string` (`"7"`), `floor-unreadable-highest-seen-negative` (`-1`, with the restored v5 and DNS `min` 5), `floor-unreadable-highest-seen-fraction` (`7.5`), `floor-unreadable-highest-seen-too-large` (2^53), `floor-unreadable-pinned-string` (readable `highest_seen` 7, `pinned_floor` `"7"`: `verified [warm]` with rollback `refused`), `floor-unreadable-step6-with-valid-4524-proof` (`floor-unreadable` over `floor-unverifiable`, `binding: verified`), and the guards `floor-null-is-cold` and `floor-absent-is-cold`.
+- Eight vectors, cases 84 to 91: six for the unreadable floor, `floor-unreadable-highest-seen-string` (`"7"`), `floor-unreadable-highest-seen-negative` (`-1`, with the restored v5 and DNS `min` 5), `floor-unreadable-highest-seen-fraction` (`7.5`), `floor-unreadable-highest-seen-too-large` (2^53), `floor-unreadable-pinned-string` (readable `highest_seen` 7, `pinned_floor` `"7"`: `verified [warm]` with rollback `refused`), `floor-unreadable-step6-with-valid-4524-proof` (`floor-unreadable` over `floor-unverifiable`, `binding: verified`), and two cold guards, `floor-null-is-cold` and `floor-absent-is-cold`. (Wording corrected in v1.5.1.)
 - Sabotage `floor-unreadable-as-cold` (an unreadable floor read as no floor) in all three verifiers: fails exactly the six `floor-unreadable-*` cases.
 - Four vectors, cases 80 to 83: `floor-unverifiable-warm-with-valid-4524-proof` (warm, key record stripped, `payTo` valid under #4524: `binding: verified`, `rollback: refused` / `floor-unverifiable`), `floor-unverifiable-pinned-no-key-record` (pinned floor, step 6), `floor-unverifiable-pinned-bad-key-with-valid-4524-proof` (pinned floor, step 7, `binding: verified`) and the cold guard `cold-bad-key-with-valid-4524-proof` (cold, step 7: `rollback: not-checked`).
 - Four sabotages in all three verifiers:

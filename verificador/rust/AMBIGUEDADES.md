@@ -16,8 +16,12 @@ vectors that pin it. `PROPOSAL.md` carries the rules; the three verifiers implem
 Still open: A4, A5, A7, B1 (partly: the reasons are now listed in the outcomes table), B2, B5, C5.
 
 **v1.5.0.** D2 is resolved: new section "Unverifiable floor" in `PROPOSAL.md`, 17 changed cases, 4 new vectors and four
-sabotages. D3 (an unreadable stored floor), found by the D2 red team, is resolved too: 8 vectors and one sabotage.
-All three verifiers reproduce 91/91 (see D2 and D3 below).
+sabotages. D3 (an unreadable stored floor), found by the D2 red team, is resolved too: 8 vectors (six unreadable-floor
+cases and two cold guards) and one sabotage. All three verifiers reproduce 91/91 (see D2 and D3 below).
+
+**v1.5.1.** No open item changes. Three vectors for a #4524 result of `malformed`, `absent` or `unchecked` next to a
+stripped key record (rule 4 of "Combining with #4524", already in the text) and two sabotages. All three verifiers
+reproduce 94/94; the v1.5.0 verifiers passed the three new cases without changes.
 
 "Refs" means the Node and Python verifiers, which follow the same choices unless noted.
 

@@ -177,6 +177,8 @@ function addrEq(network, a, b) {
 //   floor-unverifiable-cold     applies floor-unverifiable to a cold client too, which has no floor (D2)
 //   floor-unverifiable-body-side  applies floor-unverifiable at steps 3 and 5 too (unsupported v or alg) (D2)
 //   floor-unreadable-as-cold  treats a stored floor it can't read (not an integer in 0..2^53-1) as no floor at all
+//   other-4524-accuses   a #4524 result other than verified or mismatch (malformed, absent, unchecked) counts as mismatch
+//   other-4524-dropped   a #4524 result other than verified or mismatch is ignored, as if the client had none
 const SABOTAGE = process.env.X402_SABOTAGE ?? '';
 
 // Each return names both fields itself: `binding` (#4524 vocabulary) and `rollback` (+ rollback_reason).
@@ -200,7 +202,10 @@ export function verify(input) {
     res = { ...res, rollback: 'refused', rollback_reason: 'floor-unreadable' };
     delete res.seq;
   }
-  const p = input.payout_proof_4524;
+  let p = input.payout_proof_4524;
+  const other = p != null && p !== 'verified' && p !== 'mismatch';
+  if (other && SABOTAGE === 'other-4524-accuses') p = 'mismatch';
+  if (other && SABOTAGE === 'other-4524-dropped') p = undefined;
   if (SABOTAGE === 'manifest-overrides-4524') {
     if (res.outcome === 'not-checked' && p != null) res.binding = p;
     return res;

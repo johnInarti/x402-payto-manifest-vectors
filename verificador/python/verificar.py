@@ -269,6 +269,8 @@ def verify_sig(alg, pub, msg, sig):
 #   floor-unverifiable-cold     applies floor-unverifiable to a cold client too, which has no floor (D2)
 #   floor-unverifiable-body-side  applies floor-unverifiable at steps 3 and 5 too (unsupported v or alg) (D2)
 #   floor-unreadable-as-cold  treats a stored floor it can't read (not an integer in 0..2^53-1) as no floor at all
+#   other-4524-accuses   a #4524 result other than verified or mismatch (malformed, absent, unchecked) counts as mismatch
+#   other-4524-dropped   a #4524 result other than verified or mismatch is ignored, as if the client had none
 SABOTAGE = os.environ.get("X402_SABOTAGE", "")
 FIELDS = ("outcome", "reason", "freshness", "binding", "rollback", "rollback_reason")
 
@@ -291,6 +293,11 @@ def verify(inp):
         res = dict(res, rollback="refused", rollback_reason="floor-unreadable")
         res.pop("seq", None)
     p = inp.get("payout_proof_4524")
+    other = p is not None and p not in ("verified", "mismatch")
+    if other and SABOTAGE == "other-4524-accuses":
+        p = "mismatch"
+    if other and SABOTAGE == "other-4524-dropped":
+        p = None
     if SABOTAGE == "manifest-overrides-4524":
         if res["outcome"] == "not-checked" and p is not None:
             res["binding"] = p

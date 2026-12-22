@@ -504,11 +504,30 @@ pushU('floor-null-is-cold', 'Guard: highest_seen and pinned_floor are null, whic
 pushU('floor-absent-is-cold', 'Guard: the client object has neither member. Absent is no floor, like null: not-checked-cold-floor.',
   { request: req(ADDR_RETIRED), manifest_text: text(m5), dns: dnsA(5), client: {} }, coldListed);
 
+// --- v1.5.1: the three other #4524 results (Ryan Gillespie, Optitransfer). PROPOSAL.md says P can also be malformed,
+// absent or unchecked and rule 4 passes it through; until v1.5.0 payout_proof_4524 was only verified or mismatch, so
+// a client that mishandled the other three still passed every vector. Each sits next to a stripped key record, as
+// case 39 does for verified: a cold client, step 6 stops (not-checked / no-key-record), binding is P. The #4524
+// record in dns is context only: a broken one for malformed, none for absent, the plain proof for unchecked (the
+// client did not check it).
+const RYAN = 'Ryan Gillespie (Optitransfer), v1.5.1: PROPOSAL.md "Combining with #4524", P can also be malformed, absent or unchecked';
+const strippedWith = (p, dns, description) => vectors.push({
+  id: `stripped-record-with-${p}-4524-proof`, description, credit: RYAN,
+  input: { request: req(ADDR_CURRENT), manifest_text: text(m7), dns, client: cold, payout_proof_4524: p },
+  expected: combine4524(exp(['not-checked', 'no-key-record']), p),
+});
+strippedWith('malformed', { [`_x402-payto.${HOST}`]: ['v=x402payto1; a=; d=2026-11-17'] },
+  'Cold client. The manifest key record at kid is deleted, and #4524 reports malformed for the plain payout proof. Step 6 stops: not-checked (no-key-record). Rule 4 passes P through: binding malformed, never mismatch, never unchecked. rollback not-checked (no-key-record).');
+strippedWith('absent', {},
+  'Cold client. The manifest key record at kid is deleted, and #4524 reports absent (no payout proof published). Step 6 stops: not-checked (no-key-record). Rule 4 passes P through: binding absent, never mismatch, never unchecked. rollback not-checked (no-key-record).');
+strippedWith('unchecked', { [`_x402-payto.${HOST}`]: [proof4524(ADDR_CURRENT)] },
+  'Cold client. The manifest key record at kid is deleted, and #4524 reports unchecked (the client did not check the plain payout proof). Step 6 stops: not-checked (no-key-record). Rule 4 passes P through: binding unchecked, never mismatch. rollback not-checked (no-key-record).');
+
 const out = {
   name: 'x402 signed payout manifest: test vectors',
   version: 1,
   schema_version: 2,
-  release: '1.5.0',
+  release: '1.5.1',
   generated_by: 'research/x402-manifiesto-payto/vectors/generar.mjs (deterministic; regenerate and cmp)',
   signing_input: 'UTF-8("x402-payto-manifest:v1\\n") || JCS(manifest without "sig")',
   notes: [
@@ -526,6 +545,7 @@ const out = {
     'v1.4.0: step 2 is strict JSON, at most 65,536 bytes (larger is refused-malformed, reason too-large, before parsing) and an integer v; step 3 (v other than 1: not-checked) runs before the v1 schema. Key records follow the ABNF in PROPOSAL.md. A k= that does not decode to the key length is refused-signature (bad-key). Cases 1 to 41 are byte-identical to v1.3.0.',
     'v1.5.0, unreadable floor: client.highest_seen or client.pinned_floor that is present but is not an integer in 0..2^53-1 (text, negative, fraction, 2^53) is an unreadable floor, never no floor. rollback is refused with rollback_reason floor-unreadable on every path except a step-8 refusal (which keeps its own reason), it takes precedence over floor-unverifiable, and highest_seen is not updated. outcome, reason, freshness and binding are those the readable floors give. null or absent is no floor. Cases 84 to 91.',
 'v1.5.0, D2: a client with a floor (highest_seen or pinned_floor) whose fetch stops at step 6 (no valid key record) or step 7 (refused-signature) reports rollback refused, rollback_reason floor-unverifiable. outcome, reason, freshness and binding are unchanged (binding still follows rule 4, never a mismatch on this account). A cold client and steps 3 and 5 are unchanged. Only rollback and rollback_reason change in cases 1 to 79 (plus the description of three of them); cases 80 to 83 are new.',
+    'v1.5.1: input.payout_proof_4524 may also be malformed, absent or unchecked; rule 4 passes it through like verified. Cases 92 to 94 (stripped-record-with-malformed-4524-proof, -absent-, -unchecked-), each next to a stripped key record to a cold client, as case 39. Cases 1 to 91 are byte-identical to v1.5.0.',
   ],
   keys: [A, B, C, D].map((k) => ({ name: k.name, alg: k.alg, seed_label: label(k.name), seed_hex: k.seed_hex, public_key_b64url: b64u(k.pub), public_key_sha256: hex(sha(k.pub)) })),
   vectors,
