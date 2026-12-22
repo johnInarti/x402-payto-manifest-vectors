@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.5.1 (unreleased)
+## v1.5.1 (2026-12-22)
 
 Two corrections from reviewers. No rule in `PROPOSAL.md` changes, and cases 1 to 91 are byte-identical to v1.5.0.
 
